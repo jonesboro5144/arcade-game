@@ -57,6 +57,10 @@
       const firstNewEvent = world.events.length;
       for (const code of commands) {
         if (code === 'KeyZ' || code === 'KeyX' || code === 'KeyC') LIGHTKEEPER.trySkill(world, code);
+        if (code === 'KeyT') LIGHTKEEPER.placeMine(world);
+        if (code === 'Digit1') LIGHTKEEPER.buyUpgrade(world, 'power');
+        if (code === 'Digit2') LIGHTKEEPER.buyUpgrade(world, 'range');
+        if (code === 'Digit3') LIGHTKEEPER.buyUpgrade(world, 'rate');
       }
       for (const event of world.events.splice(firstNewEvent)) sound.play(event);
     }

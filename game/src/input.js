@@ -2,7 +2,8 @@
 
 (() => {
   const { width, height, lighthouse, bearing, distance } = LIGHTKEEPER;
-  const bindings = new Set(['ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'KeyM', 'KeyP', 'KeyR', 'KeyZ', 'KeyX', 'KeyC']);
+  const bindings = new Set(['ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'KeyM', 'KeyP', 'KeyR', 'KeyZ', 'KeyX', 'KeyC', 'KeyT',
+    'Digit1', 'Digit2', 'Digit3']);
 
   function bindControls(canvas) {
     const keys = new Set();

@@ -102,5 +102,5 @@
     for (const boat of world.fleetBoats) drawGunboat(ctx, boat, true);
   }
 
-  Object.assign(LIGHTKEEPER, { deployEscorts, launchDefenseFleet, updateEscorts, updateFleetBoats, drawDefenders });
+  Object.assign(LIGHTKEEPER, { deployEscorts, launchDefenseFleet, updateEscorts, updateFleetBoats, drawDefenders, drawGunboat });
 })();

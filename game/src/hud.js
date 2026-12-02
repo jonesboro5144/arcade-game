@@ -93,7 +93,7 @@
   function drawQuotaMeter(ctx, world) {
     const quota = world.difficulty.quota;
     writeText(ctx, 'SHIPS SAVED', 314, 109, { size: 15, color: colors.muted, track: 1 });
-    writeText(ctx, world.saved + '/' + quota, 617, 109, { size: 17, align: 'right', color: colors.foam });
+    writeText(ctx, world.saved + '/' + quota, 529, 109, { size: 17, align: 'right', color: colors.foam });
     for (let i = 0; i < quota; i++) {
       const span = 306 / quota;
       ctx.fillStyle = i < world.saved ? colors.foam : '#1e363c';
@@ -101,7 +101,22 @@
     }
   }
 
+  function drawMineReadiness(ctx, world) {
+    const full = world.mines.length >= 2;
+    const cooling = world.mineCd > 0;
+    const color = full || cooling ? colors.muted : colors.amber;
+    ctx.save();
+    if (full) ctx.globalAlpha = .55;
+    cutPanel(ctx, 876, 682, 34, 34, 0, '#284043', color);
+    writeText(ctx, 'T', 893, cooling ? 697 : 704, { size: 15, align: 'center', color });
+    if (cooling) {
+      writeText(ctx, Math.ceil(world.mineCd) + 's', 893, 711, { size: 10, align: 'center', color: colors.muted });
+    }
+    ctx.restore();
+  }
+
   function drawSkillBar(ctx, world) {
+    drawMineReadiness(ctx, world);
     writeText(ctx, 'CHG', 920, 703, { size: 12, color: colors.muted });
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
@@ -154,7 +169,31 @@
     ctx.restore();
   }
 
-  function drawHud(ctx, world) {
+  function drawTowerLevel(ctx, level) {
+    writeText(ctx, 'TOWER', 170, 34, { size: 15, color: colors.muted, track: 2 });
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(170 + i * 16, 63, 5, 0, turn);
+      if (level > i) {
+        ctx.fillStyle = colors.amber;
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = colors.muted;
+        ctx.stroke();
+      }
+    }
+    writeText(ctx, 'LV ' + level, 218, 68, { size: 13 });
+  }
+
+  function drawLampMeter(ctx, durability) {
+    writeText(ctx, 'LAMP', 545, 104, { size: 12, color: colors.muted });
+    ctx.fillStyle = '#1e363c';
+    ctx.fillRect(580, 98, 75, 7);
+    ctx.fillStyle = '#ffd573';
+    ctx.fillRect(580, 98, 75 * durability / 100, 7);
+  }
+
+  function drawHud(ctx, world, best) {
     const threats = nearbyThreats(world);
     ctx.fillStyle = '#08191f';
     ctx.fillRect(0, 0, 1280, 143);
@@ -164,18 +203,25 @@
     ctx.fillRect(0, 674, 1280, 1);
     ctx.fillStyle = '#203b40';
     ctx.fillRect(308, 92, 664, 1);
-    ctx.fillRect(639, 100, 1, 27);
+    ctx.fillRect(639, 110, 1, 17);
 
     writeText(ctx, 'LANTERNS', 44, 34, { size: 15, color: colors.muted, track: 2 });
     drawLanterns(ctx, world.lives);
+    drawTowerLevel(ctx, world.towerLevel);
     writeText(ctx, 'SCORE', 640, 30, { size: 16, align: 'center', color: colors.amber, track: 5 });
     writeText(ctx, String(world.score).padStart(6, '0'), 640, 80,
       { size: 53, align: 'center', track: 2 });
     writeText(ctx, 'WAVE', 1236, 34, { size: 16, align: 'right', color: colors.muted, track: 3 });
     writeText(ctx, String(world.wave).padStart(2, '0'), 1240, 79,
       { size: 48, align: 'right', color: colors.cream });
+    writeText(ctx, 'HI ' + String(Math.max(best, world.ended ? world.score : 0)).padStart(6, '0'), 1240, 104,
+      { size: 13, align: 'right', color: colors.muted, track: 2 });
+    const { power, range, rate } = world.upgrades;
+    writeText(ctx, 'UPGRADES PWR ' + power + ' · RNG ' + range + ' · RTE ' + rate,
+      44, 104, { size: 12, color: colors.muted });
     writeText(ctx, 'WRAITHS NEAR ×' + threats, 44, 119,
       { size: 18, color: threats ? colors.coral : colors.muted });
+    writeText(ctx, 'BURNED ' + world.burned, 44, 137, { size: 13, color: colors.muted });
 
     writeText(ctx, 'GRAZE ' + world.grazes, 1117, 119, { size: 23, align: 'right', color: colors.foam });
     const active = world.comboTime > 0 && world.combo > 1;
@@ -186,6 +232,7 @@
     }
 
     drawQuotaMeter(ctx, world);
+    drawLampMeter(ctx, world.durability);
     drawHeatMeter(ctx, world);
     writeText(ctx, 'AIM  MOUSE / ← →', 36, 703, { size: 15, color: colors.muted });
     writeText(ctx, 'FOCUS  HOLD LMB / SPACE', 218, 703, { size: 15, color: colors.cream });
@@ -244,13 +291,13 @@
 
   function drawTitlePoints(ctx) {
     const rewards = [
-      ['WRAITH', points.wraith], ['FOCUSED', points.focusedWraith], ['ELITE', points.elite],
+      ['WRAITH', points.wraith], ['FOCUSED', points.focusedWraith], ['SWIFT', points.swift], ['ELITE', points.elite],
       ['BOSS', points.boss], ['SHIP', points.ship], ['SUPPLY', '+150']
     ];
     rewards.forEach(([label, value], index) => {
-      const x = 66 + (index % 3) * 177;
-      const y = 447 + Math.floor(index / 3) * 40;
-      writeText(ctx, label + ' ' + value, x, y, { size: 26, color: colors.amber });
+      const x = 66 + (index % 4) * 177;
+      const y = 447 + Math.floor(index / 4) * 40;
+      writeText(ctx, label + ' ' + value, x, y, { size: 24, color: colors.amber });
     });
   }
 
@@ -271,12 +318,14 @@
     ctx.fillRect(66, 390, 437, 1);
 
     drawTitlePoints(ctx);
-    writeText(ctx, 'Aim mouse/←→ · Hold LMB/Space for fast burn · Z fleet/X frost/C burn · R restart/P pause/M mute',
-      66, 515, { size: 15, face: 'Arial, sans-serif', color: colors.foam });
-    writeText(ctx, 'Focus burns faster. Release to cool.', 66, 538, { size: 14, color: colors.muted });
+    writeText(ctx, 'UPGRADES — 1 POWER · 2 RANGE · 3 COOLING · 1 PT PER WAVE',
+      66, 500, { size: 12, color: colors.amber });
+    writeText(ctx, 'Aim mouse/←→ · Hold LMB/Space for fast burn · Z fleet/X frost/C burn · R restart/P pause/M mute · T mine',
+      66, 518, { size: 14, face: 'Arial, sans-serif', color: colors.foam });
+    writeText(ctx, 'Ripple rings slow wraiths near the tower.', 66, 538, { size: 14, color: colors.muted });
     writeText(ctx, 'Supply ships grant BURN, FREEZE or escorts.', 66, 558, { size: 14, color: colors.muted });
-    writeText(ctx, 'Rescue ships to charge skills: Z fleet - X frost - C burn.', 66, 578, { size: 14, color: colors.muted });
-    writeText(ctx, 'FOG MOTHER AT WAVE 5 · 3 PHASES · ELITES PAY ×3 · COMBO ×8', 66, 598,
+    writeText(ctx, 'Rescue ships to charge skills · every 10 rescues the tower levels up.', 66, 578, { size: 14, color: colors.muted });
+    writeText(ctx, 'FOG MOTHER AT WAVE 5 · 3 PHASES · ELITES PAY ×3 · COMBO ×8 · SWIFT 40 PTS', 66, 598,
       { size: 14, color: colors.muted });
     cutPanel(ctx, 66, 610, 437, 48, 10, colors.amber);
     writeText(ctx, 'ENTER / CLICK TO PLAY', 285, 640, { size: 19, align: 'center', color: '#102127', track: 1 });
@@ -290,8 +339,12 @@
     writeText(ctx, 'GAME OVER', 640, 251, { size: 76, face: display, color: colors.cream, align: 'center', weight: 900, track: -2 });
     writeText(ctx, world.notice.detail.toUpperCase(), 640, 284,
       { size: 14, color: colors.coral, align: 'center', track: 2 });
-    writeText(ctx, 'FINAL SCORE', 640, 326, { size: 18, color: colors.amber, align: 'center', track: 4 });
-    writeText(ctx, String(world.score).padStart(6, '0'), 640, 393, { size: 83, align: 'center', color: colors.amber, track: 2 });
+    if (world.score > best) {
+      cutPanel(ctx, 530, 286, 220, 30, 8, colors.amber);
+      writeText(ctx, '★ NEW HIGH SCORE ★', 640, 307, { size: 15, align: 'center', color: '#102127', track: 1 });
+    }
+    writeText(ctx, 'FINAL SCORE', 640, 334, { size: 18, color: colors.amber, align: 'center', track: 4 });
+    writeText(ctx, String(world.score).padStart(6, '0'), 640, 401, { size: 83, align: 'center', color: colors.amber, track: 2 });
     ctx.fillStyle = colors.line;
     ctx.fillRect(348, 411, 584, 1);
 
@@ -301,16 +354,17 @@
       ['WRAITHS BURNED', String(world.burned).padStart(2, '0')],
       ['SKILLS USED', String(world.skillsUsed).padStart(2, '0')],
       ['BEST COMBO', 'x' + world.bestCombo],
-      ['GRAZES', String(world.grazes)]
+      ['GRAZES', String(world.grazes)],
+      ['SUPPLIES COLLECTED', String(world.supplies).padStart(2, '0')]
     ];
     stats.forEach(([label, value], i) => {
-      const y = 436 + i * 24;
-      writeText(ctx, label, 377, y, { size: 18, color: colors.muted });
-      writeText(ctx, value, 903, y, { size: 22, align: 'right' });
+      const y = 434 + i * 21;
+      writeText(ctx, label, 377, y, { size: 17, color: colors.muted });
+      writeText(ctx, value, 903, y, { size: 20, align: 'right' });
     });
     cutPanel(ctx, 451, 570, 378, 41, 9, colors.amber);
     writeText(ctx, 'R  /  RESTART', 640, 598, { size: 21, align: 'center', color: '#102127', track: 2 });
-    writeText(ctx, 'HIGH SCORE  ' + String(best).padStart(6, '0'), 640, 630, { size: 13, align: 'center', color: colors.muted, track: 2 });
+    writeText(ctx, 'HIGH SCORE  ' + String(Math.max(best, world.score)).padStart(6, '0'), 640, 630, { size: 13, align: 'center', color: colors.muted, track: 2 });
   }
 
   function drawPause(ctx) {

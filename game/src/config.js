@@ -13,6 +13,11 @@ const LIGHTKEEPER = Object.create(null);
     { x: 804, y: 225, radius: 25 }, { x: 995, y: 496, radius: 32 },
     { x: 1128, y: 290, radius: 31 }, { x: 852, y: 597, radius: 27 }
   ];
+  const currents = [
+    { y: 260, dir: 1, speed: 14 },
+    { y: 420, dir: -1, speed: 11 },
+    { y: 560, dir: 1, speed: 9 }
+  ];
   const waves = [
     { quota: 5, fog: .12, wraithEvery: 4.3, speed: 24, health: .9, fleet: 2 },
     { quota: 6, fog: .19, wraithEvery: 3.5, speed: 30, health: 1.05, fleet: 2 },
@@ -20,7 +25,7 @@ const LIGHTKEEPER = Object.create(null);
     { quota: 8, fog: .33, wraithEvery: 2.5, speed: 39, health: 1.32, fleet: 3 },
     { quota: 9, fog: .40, wraithEvery: 2.35, speed: 43, health: 1.42, fleet: 3 }
   ];
-  const points = { ship: 100, wraith: 25, focusedWraith: 50, elite: 75, boss: 500, sunk: 50 };
+  const points = { ship: 100, wraith: 25, focusedWraith: 50, elite: 75, swift: 40, boss: 500, sunk: 50 };
   const colors = {
     ink: '#041016', panel: '#081a22', line: '#31545a', foam: '#80d7ca',
     cream: '#fff3d4', amber: '#ffcd75', coral: '#ff8292', muted: '#a6c5c4'
@@ -42,7 +47,7 @@ const LIGHTKEEPER = Object.create(null);
   }
 
   Object.assign(LIGHTKEEPER, {
-    width, height, lighthouse, harbor, reefs, waves, points, colors, turn,
+    width, height, lighthouse, harbor, reefs, currents, waves, points, colors, turn,
     angleDelta, clamp, distance, bearing, seededRandom, step: 1 / 60
   });
 })();

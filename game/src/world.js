@@ -40,13 +40,17 @@
     const world = {
       seed, random: seededRandom(seed), fxRandom: seededRandom(seed ^ 0x61c88647),
       time: 0, wave: 1, waveTime: 0, difficulty: difficultyAt(1), rain: false,
+      lightning: 0, lightningCd: 6, bolt: null,
       beam: createBeam(), ships: [], wraiths: [], particles: [], embers: [], floaters: [], events: [],
       score: 0, lives: 3, saved: 0, rescued: 0, burned: 0, sunk: 0, grazes: 0, bestCombo: 0, combo: 0,
+      towerLevel: 1, drops: [], rescueBoat: null, durability: 100,
+      upPoints: 0, upgrades: { power: 0, range: 0, rate: 0 },
       comboTime: 0, shield: 0, shake: 0, hitStop: 0, ended: false,
       fleetClock: .28, threatClock: 2.1, lane: 0, threatLane: 0, boss: null,
       burnTime: 0, freezeTime: 0, charges: 1,
       skills: { fleet: { cd: 0, max: 18 }, frost: { cd: 0, max: 14 }, burn: { cd: 0, max: 16 } },
-      skillsUsed: 0, escorts: [], fleetBoats: [], supplyClock: 12, supplyKind: 0,
+      mines: [], mineBursts: [], mineCd: 0,
+      skillsUsed: 0, supplies: 0, escorts: [], fleetBoats: [], supplyClock: 12, supplyKind: 0,
       notice: null
     };
     return world;
@@ -94,12 +98,21 @@
     }
   }
 
+  function buyUpgrade(world, key) {
+    if (world.upPoints <= 0 || !Object.hasOwn(world.upgrades, key) || world.upgrades[key] >= 3) return false;
+    world.upPoints--;
+    world.upgrades[key]++;
+    world.events.push('upgrade');
+    return true;
+  }
+
   function raiseWave(world) {
     world.wave++;
+    world.upPoints++;
     world.waveTime = 0;
     world.saved = 0;
     world.difficulty = difficultyAt(world.wave);
-    world.rain = world.wave >= 6;
+    world.rain = world.wave >= 4;
     world.fleetClock = .35;
     world.threatClock = .8;
     if (world.wave >= 5 && !world.boss) {
@@ -128,6 +141,7 @@
     const daring = 1 + Math.min(1, Math.floor(ship.dark * 4) / 40);
     world.saved = Math.min(world.saved + 1, world.difficulty.quota);
     world.rescued++;
+    world.towerLevel = Math.min(3, 1 + Math.floor(world.rescued / 10));
     world.charges = Math.min(3, world.charges + 1);
     awardPoints(world, points.ship * daring, { x: harbor.x + 111, y: harbor.y - 39 },
       daring > 1 ? 'DARING RESCUE ×' + daring.toFixed(1) : 'SHIP SAFE', 'rescue');
@@ -144,14 +158,17 @@
     if (wraith === world.boss) world.boss = null;
     if (result === 'burn') {
       world.burned++;
+      if (world.fxRandom() < .25) world.drops.push({ x: wraith.x, y: wraith.y, kind: 'salvage', life: 30 });
       const value = wraith.kind === 'boss' ? points.boss : wraith.kind === 'elite' ? points.elite :
-        world.beam.focused ? points.focusedWraith : points.wraith;
+        wraith.kind === 'swift' ? points.swift : world.beam.focused ? points.focusedWraith : points.wraith;
       dropEmbers(world, wraith, value);
       scatterParticles(world, wraith, wraith.kind === 'boss' ? 70 : 26, 'spark', wraith.radius * .95);
+      if (wraith.kind === 'boss') world.shake = Math.max(world.shake, .6);
       world.events.push('burn');
       return;
     }
 
+    world.durability = Math.max(0, world.durability - 12);
     scatterParticles(world, lighthouse, 28, 'impact', 24);
     if (world.shield > 0) return;
     world.lives--;
@@ -166,6 +183,28 @@
     }
   }
 
+  function updateLightning(world, dt) {
+    world.lightning = Math.max(0, world.lightning - dt);
+    world.lightningCd -= dt;
+    if (world.lightningCd > 0) return;
+
+    world.lightning = .35;
+    world.lightningCd = 4 + world.fxRandom() * 5;
+    const target = { x: 150 + world.fxRandom() * 980, y: 220 + world.fxRandom() * 380 };
+    const segments = 5 + Math.floor(world.fxRandom() * 3);
+    const topX = target.x + (world.fxRandom() - .5) * 240;
+    const bolt = [{ x: topX, y: 150 }];
+    for (let i = 1; i < segments; i++) {
+      const progress = i / segments;
+      bolt.push({
+        x: topX + (target.x - topX) * progress + (world.fxRandom() - .5) * 80,
+        y: 150 + (target.y - 150) * progress
+      });
+    }
+    bolt.push(target);
+    world.bolt = bolt;
+  }
+
   function stepWorld(world, controls, dt) {
     world.events.length = 0;
     if (world.ended) return;
@@ -177,13 +216,14 @@
 
     world.time += dt;
     world.waveTime += dt;
+    if (world.rain) updateLightning(world, dt);
     world.shield = Math.max(0, world.shield - dt);
     world.comboTime = Math.max(0, world.comboTime - dt);
     world.burnTime = Math.max(0, world.burnTime - dt);
     world.freezeTime = Math.max(0, world.freezeTime - dt);
     for (const skill of Object.values(world.skills)) skill.cd = Math.max(0, skill.cd - dt);
     if (world.notice) world.notice.life -= dt;
-    if (updateBeam(world.beam, controls, dt)) {
+    if (updateBeam(world.beam, controls, dt, world.upgrades.rate)) {
       world.events.push('heat');
       announce(world, 'BEAM OFFLINE', 'Lantern cooling', 'danger', 3);
     }
@@ -213,6 +253,8 @@
 
     updateEscorts(world, dt);
     updateFleetBoats(world, dt);
+    LIGHTKEEPER.updateMines(world, dt);
+    LIGHTKEEPER.updateSalvage(world, dt);
 
     // Keep brood spawned mid-step in the same array, with movement beginning on the next step.
     const existing = world.wraiths.length;
@@ -243,5 +285,5 @@
     return world.wraiths.filter(wraith => distance(wraith, lighthouse) < 275).length;
   }
 
-  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats, announce, awardPoints });
+  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats, announce, awardPoints, floatPoints, buyUpgrade });
 })();

@@ -99,8 +99,18 @@
     return controls;
   }
 
+  function visibleSalvage(world) {
+    return world.drops.some(drop => drop.x >= 65 && drop.x <= 1215 && drop.y >= 163 && drop.y <= 652);
+  }
+
   function coverComposition(world) {
     const burning = coverWraiths(world);
+    const rippleRank = burning.some(wraith => wraith.weakened) ? 40 : 0;
+    const salvageRank = (world.rescueBoat?.state === 'carrying' ? 50 : 0) + (visibleSalvage(world) ? 25 : 0);
+    const mineRank = world.mineBursts.length > 0 || world.mines.some(mine =>
+      Math.abs(angleDelta(bearing(lighthouse, mine), world.beam.angle)) < world.beam.spread) ? 60 : 0;
+    const effectsRank = (world.lightning > 0 ? 40 : 0) + (burning.some(wraith => wraith.flash > 0) ? 20 : 0);
+    const swiftRank = burning.some(wraith => wraith.kind === 'swift') ? 30 : 0;
     const eliteRank = 15 * visibleEliteCount(world);
     const ships = visibleFleet(world);
     const guided = ships.filter(ship => ship.helm > 1);
@@ -114,7 +124,8 @@
 
     const skillRank = charging ? 1000 + distance(boats[0], lighthouse) + world.burnTime * 5 : 0;
     if (burning.length < 2 || guided.length < 2) {
-      return skillRank + eliteRank + burning.length * 10 + Math.min(5, guided.length);
+      return skillRank + eliteRank + swiftRank + effectsRank + mineRank + rippleRank + salvageRank +
+        burning.length * 10 + Math.min(5, guided.length);
     }
     const apart = Math.min(155, distance(burning[0], burning[1]));
     const rise = -Math.sin(world.beam.angle);
@@ -122,25 +133,57 @@
     const spacing = Math.min(130, Math.max(...guided.map(ship => distance(guided[0], ship))));
     const skillMoment = (world.freezeTime > 0 ? 50 : 0) +
       (world.burnTime > 0 ? 40 : 0) + world.escorts.length * 25 + (ships.some(ship => ship.kind !== 'ship') ? 30 : 0);
-    return skillRank + eliteRank + 100 + world.saved * 12 + world.lives * 12 + world.beam.heat * 10 + apart * .32 +
-      rise * 28 + guided.length * 8 + guidingNow * 18 + Math.min(24, world.particles.length) + skillMoment +
-      spacing * .45 + visibleDefenders(world.escorts) * 8;
+    return skillRank + eliteRank + swiftRank + effectsRank + mineRank + rippleRank + salvageRank +
+      100 + world.saved * 12 + world.lives * 12 +
+      world.beam.heat * 10 + apart * .32 + rise * 28 + guided.length * 8 + guidingNow * 18 +
+      Math.min(24, world.particles.length) + skillMoment + spacing * .45 + visibleDefenders(world.escorts) * 8;
   }
 
   function bossComposition(world) {
     if (!world.boss) return -1;
+    const rippleRank = coverWraiths(world).some(wraith => wraith.weakened) ? 20 : 0;
+    const salvageRank = (world.rescueBoat?.state === 'carrying' ? 40 : 0) + (visibleSalvage(world) ? 20 : 0);
+    const lightningRank = world.lightning > 0 ? 30 : 0;
+    const mineRank = world.mines.some(mine =>
+      mine.x >= 65 && mine.x <= 1215 && mine.y >= 163 && mine.y <= 612) ? 40 : 0;
     const phaseRank = world.boss.bossPhase >= 2 ? 20 : 0;
     const eliteRank = 10 * visibleEliteCount(world);
+    const swiftRank = world.wraiths.some(wraith => wraith.kind === 'swift' && visibleWraith(wraith)) ? 10 : 0;
     const ships = visibleFleet(world).length;
     if (world.boss.y < 215 || world.boss.age <= 3.45 || world.boss.hp < world.boss.maxHp * .3 ||
       world.wraiths.length < 4 || ships < 3) {
-      return phaseRank + eliteRank + Math.min(100, world.wraiths.length * 5 + ships * 5);
+      return phaseRank + eliteRank + swiftRank + lightningRank + mineRank + rippleRank + salvageRank +
+        Math.min(100, world.wraiths.length * 5 + ships * 5);
     }
     const skillMoment = world.burnTime > 0 || world.fleetBoats.length > 0 || world.escorts.length > 0;
-    return phaseRank + eliteRank + 100 + world.wraiths.length * 10 + ships * 10 + (skillMoment ? 40 : 0) +
-      world.boss.hp / world.boss.maxHp * 25 - Math.abs(world.boss.y - 265) * .4 +
+    return phaseRank + eliteRank + swiftRank + lightningRank + mineRank + rippleRank + salvageRank +
+      100 + world.wraiths.length * 10 + ships * 10 +
+      (skillMoment ? 40 : 0) + world.boss.hp / world.boss.maxHp * 25 - Math.abs(world.boss.y - 265) * .4 +
       Math.max(0, -Math.sin(world.beam.angle)) * 16 + visibleDefenders(world.fleetBoats) * 15 +
       (world.freezeTime > 0 ? 24 : 0);
+  }
+
+  function placeAutopilotMine(world) {
+    if (world.mineCd !== 0 || world.mines.length >= 2) return;
+    const aim = {
+      x: lighthouse.x + Math.cos(world.beam.angle) * 300,
+      y: lighthouse.y + Math.sin(world.beam.angle) * 300
+    };
+    if (world.wraiths.some(wraith => distance(wraith, aim) < 240) &&
+      !world.mines.some(mine => distance(mine, aim) < 120)) {
+      LIGHTKEEPER.placeMine(world);
+    }
+  }
+
+  function buyAutopilotUpgrade(world) {
+    // Staging only: the beam is already strong enough that buying power
+    // empties the field (and the boss melts) before a good frame is found.
+    // Range + cooling keep the upgrade UI visible without over-clearing.
+    const { power, range, rate } = world.upgrades;
+    if (range < 1) LIGHTKEEPER.buyUpgrade(world, 'range');
+    else if (rate < 2) LIGHTKEEPER.buyUpgrade(world, 'rate');
+    else if (power < 2) LIGHTKEEPER.buyUpgrade(world, 'power');
+    else LIGHTKEEPER.buyUpgrade(world, 'range');
   }
 
   function runAutopilot(seed, stage, stopAt = Infinity) {
@@ -148,18 +191,21 @@
     let controls = {};
     let chosen = { rank: -1, frame: 0 };
     let bossWithElite = null;
+    let bossPhaseTwo = null;
     for (let frame = 1; frame <= 21600 && frame <= stopAt && !world.ended; frame++) {
       if (frame % 5 === 1) {
+        if (stage !== 'title' && world.upPoints > 0) buyAutopilotUpgrade(world);
         // Keep the wide lantern on overlapping targets for the cover.
         // Guide the early fleets with the wide beam on the way to the boss.
         const wideBeam = (stage === 'cover' && world.wave === 4) || (stage === 'boss' && world.wave <= 2);
         controls = aimAutopilot(world, !wideBeam);
         if (stage === 'cover' && world.wave === 4) controls = stageCoverSkills(world, controls);
         else if (controls.skill) LIGHTKEEPER.trySkill(world, controls.skill);
+        placeAutopilotMine(world);
         if (stage === 'boss' && world.wave === 5) {
           // Guide ships around the Fog Mother until her first brood arrives.
           const bossAngle = world.boss ? bearing(lighthouse, world.boss) : 0;
-          if (Math.abs(angleDelta(controls.aim, bossAngle)) < .32 && world.boss?.age < 9) {
+          if (Math.abs(angleDelta(controls.aim, bossAngle)) < .32 && world.boss?.age < 5) {
             const ship = visibleFleet(world).find(item => Math.abs(angleDelta(bearing(lighthouse, item), bossAngle)) > .50);
             controls = { aim: ship ? bearing(lighthouse, ship) : bossAngle + .55, focus: false };
           }
@@ -173,16 +219,19 @@
         const rank = coverComposition(world);
         if (rank > chosen.rank) chosen = { rank, frame };
       }
-      if (stage === 'boss' && world.wave === 5) {
+      if (stage === 'boss' && world.wave >= 5 && world.boss) {
         const rank = bossComposition(world);
         if (rank > chosen.rank) chosen = { rank, frame };
         if (world.boss?.bossPhase >= 2 && visibleEliteCount(world) && (!bossWithElite || rank > bossWithElite.rank)) {
           bossWithElite = { rank, frame };
         }
+        if (world.boss?.bossPhase >= 2 && (!bossPhaseTwo || rank > bossPhaseTwo.rank)) {
+          bossPhaseTwo = { rank, frame };
+        }
       }
-      if ((stage === 'cover' && world.wave > 4) || (stage === 'boss' && world.wave > 5)) break;
+      if ((stage === 'cover' && world.wave > 4) || (stage === 'boss' && world.wave > 6)) break;
     }
-    return { world, chosen: bossWithElite || chosen };
+    return { world, chosen: bossWithElite || bossPhaseTwo || chosen };
   }
 
   function prepareShot(stage, seed) {
@@ -193,7 +242,7 @@
       world.floaters = world.floaters.filter(floater => distance(floater, world.boss) >= 130);
     }
     const mode = stage === 'title' ? 'title' : world.ended ? 'end' : 'play';
-    return { world, mode, best: stage === 'title' ? 21092 : world.score };
+    return { world, mode, best: stage === 'title' ? 21092 : stage === 'end' ? 8000 : world.score };
   }
 
   Object.assign(LIGHTKEEPER, { prepareShot });

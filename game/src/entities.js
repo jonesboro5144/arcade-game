@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  const { lighthouse, harbor, bearing, distance, angleDelta, clamp, inBeam, turn } = LIGHTKEEPER;
+  const { lighthouse, harbor, bearing, distance, angleDelta, clamp, inBeam, turn, currents } = LIGHTKEEPER;
 
   function launchShip(world, x, y, drift, kind = 'ship') {
     const ship = {
@@ -20,7 +20,7 @@
     const wraith = {
       x, y, kind, hp, maxHp: hp, speed,
       radius: boss ? 45 : swift ? 14 : elite ? 24 : 20, phase: world.random() * turn,
-      spawn: 3.4, lit: false, age: 0, grazeCd: 0
+      spawn: 3.4, lit: false, weakened: false, flash: 0, age: 0, grazeCd: 0
     };
     if (boss) Object.assign(wraith, { bossPhase: 1, spawnEvery: 4.7 });
     world.wraiths.push(wraith);
@@ -43,6 +43,8 @@
     ship.speed += (speed - ship.speed) * Math.min(1, dt * 3.8);
     ship.x += Math.cos(ship.heading) * ship.speed * dt;
     ship.y += Math.sin(ship.heading) * ship.speed * dt;
+    const lane = currents.find(lane => Math.abs(ship.y - lane.y) < 35);
+    if (lane) ship.x = clamp(ship.x + lane.dir * lane.speed * dt, 40, 1240);
 
     ship.wakeClock -= dt;
     if (ship.wakeClock <= 0) {
@@ -64,6 +66,8 @@
     wraith.spawnEvery = bossPhase === 2 ? 3.4 : 2.6;
     LIGHTKEEPER.announce(world, bossPhase === 2 ? 'FOG MOTHER — PHASE II' : 'FOG MOTHER — PHASE III',
       bossPhase === 2 ? 'Brood surge — she calls her young faster' : 'Fog storm — the brood comes faster', 'danger', 2.6);
+    scatterParticles(world, wraith, 40, 'spark', wraith.radius);
+    world.shake = Math.max(world.shake, .5);
     world.events.push('phase');
   }
 
@@ -78,19 +82,31 @@
     wraith.grazeCd = 1.5;
   }
 
+  function weakenRadius(world) {
+    return 180 + 30 * world.upgrades.range;
+  }
+
   function moveWraith(world, wraith, dt) {
     const frozen = world.freezeTime > 0;
     wraith.age += dt;
+    wraith.flash = Math.max(0, wraith.flash - dt);
     if (wraith.grazeCd > 0) {
       const remaining = wraith.grazeCd - dt;
       wraith.grazeCd = remaining > 1e-9 ? remaining : 0;
     }
+    const radius = weakenRadius(world);
+    wraith.weakened = distance(wraith, lighthouse) < radius;
     wraith.lit = inBeam(world.beam, wraith);
     if (wraith.lit) {
+      wraith.flash = .12;
       const shatter = frozen ? 1.5 : 1;
-      wraith.hp -= (world.beam.focused ? 133 : 53) * shatter * dt;
+      const weakness = wraith.weakened ? 1.25 : 1;
+      const power = 1 + .15 * world.upgrades.power;
+      const lamp = world.durability === 0 ? .5 : 1;
+      const beamDamage = (world.beam.focused ? 133 : 53) * shatter;
+      const burnDamage = world.burnTime > 0 ? 30 : 0;
+      wraith.hp -= (beamDamage + burnDamage) * weakness * power * lamp * dt;
       if (world.burnTime > 0) {
-        wraith.hp -= 30 * dt;
         if (world.fxRandom() < dt * 15) scatterParticles(world, wraith, 2, 'ember', wraith.radius);
       }
       if (world.fxRandom() < dt * (world.beam.focused ? 39 : 23)) {
@@ -104,8 +120,10 @@
     if (frozen) return null;
     if (!wraith.lit) {
       const heading = bearing(wraith, lighthouse) + Math.sin(wraith.age * 3 + wraith.phase) * .31;
-      wraith.x += Math.cos(heading) * wraith.speed * dt;
-      wraith.y += Math.sin(heading) * wraith.speed * dt;
+      const speed = wraith.speed * (wraith.weakened ? .7 : 1);
+      wraith.x += Math.cos(heading) * speed * dt;
+      wraith.y += Math.sin(heading) * speed * dt;
+      wraith.weakened = distance(wraith, lighthouse) < radius;
     }
 
     if (wraith.kind === 'boss') {
@@ -165,6 +183,6 @@
   }
 
   Object.assign(LIGHTKEEPER, {
-    launchShip, summonWraith, sailShip, moveWraith, scatterParticles, dropEmbers, updateEffects
+    launchShip, summonWraith, sailShip, weakenRadius, moveWraith, scatterParticles, dropEmbers, updateEffects
   });
 })();
