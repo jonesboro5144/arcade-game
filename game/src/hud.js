@@ -1,0 +1,249 @@
+'use strict';
+
+(() => {
+  const { colors, lighthouse, nearbyThreats } = LIGHTKEEPER;
+  const mono = '"DejaVu Sans Mono", Consolas, monospace';
+  const display = '"Arial Black", "DejaVu Sans", system-ui, sans-serif';
+
+  function writeText(ctx, value, x, y, options = {}) {
+    ctx.save();
+    ctx.font = (options.weight || 700) + ' ' + (options.size || 16) + 'px ' + (options.face || mono);
+    ctx.textAlign = options.align || 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = options.color || colors.cream;
+    if (options.track) ctx.letterSpacing = options.track + 'px';
+    if (options.stroke) {
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = options.stroke;
+      ctx.strokeStyle = '#061218';
+      ctx.strokeText(value, x, y);
+    }
+    ctx.fillText(value, x, y);
+    ctx.restore();
+  }
+
+  function cutPanel(ctx, x, y, w, h, trim, fill, edge) {
+    ctx.beginPath();
+    ctx.moveTo(x + trim, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + h - trim);
+    ctx.lineTo(x + w - trim, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.lineTo(x, y + trim);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (edge) {
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  function drawLanterns(ctx, lives) {
+    for (let index = 0; index < 3; index++) {
+      const on = index < lives;
+      ctx.save();
+      ctx.translate(57 + index * 38, 63);
+      ctx.strokeStyle = on ? '#fdd18b' : '#4b6a70';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(-4, -12, 8, 5);
+      ctx.beginPath();
+      ctx.moveTo(-9, -6);
+      ctx.lineTo(9, -6);
+      ctx.lineTo(11, 12);
+      ctx.lineTo(7, 16);
+      ctx.lineTo(-7, 16);
+      ctx.lineTo(-11, 12);
+      ctx.closePath();
+      ctx.fillStyle = on ? '#593e2b' : '#0b222a';
+      ctx.fill();
+      ctx.stroke();
+      if (on) {
+        ctx.shadowBlur = 13;
+        ctx.shadowColor = '#ffac54';
+        ctx.fillStyle = '#fff1be';
+        ctx.beginPath();
+        ctx.moveTo(0, -2);
+        ctx.lineTo(4, 7);
+        ctx.lineTo(0, 12);
+        ctx.lineTo(-4, 7);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawHeatMeter(ctx, world) {
+    const beam = world.beam;
+    const color = beam.heat > .76 ? colors.coral : colors.amber;
+    const status = beam.blackout > 0 ? beam.blackout.toFixed(1) + 's OFF' : Math.round(beam.heat * 100) + '%';
+    writeText(ctx, 'BEAM HEAT', 663, 109, { size: 15, color: colors.muted, track: 1 });
+    writeText(ctx, status, 966, 109, { size: 17, align: 'right', color });
+    for (let i = 0; i < 16; i++) {
+      const x = 663 + i * 19.05;
+      ctx.fillStyle = '#1e363c';
+      ctx.fillRect(x, 119, 16, 7);
+      ctx.fillStyle = color;
+      ctx.fillRect(x, 119, 16 * Math.max(0, Math.min(1, beam.heat * 16 - i)), 7);
+    }
+  }
+
+  function drawQuotaMeter(ctx, world) {
+    const quota = world.difficulty.quota;
+    writeText(ctx, 'SHIPS SAVED', 314, 109, { size: 15, color: colors.muted, track: 1 });
+    writeText(ctx, world.saved + '/' + quota, 617, 109, { size: 17, align: 'right', color: colors.foam });
+    for (let i = 0; i < quota; i++) {
+      const span = 306 / quota;
+      ctx.fillStyle = i < world.saved ? colors.foam : '#1e363c';
+      ctx.fillRect(314 + i * span, 119, span - 4, 7);
+    }
+  }
+
+  function drawHud(ctx, world, muted) {
+    const threats = nearbyThreats(world);
+    ctx.fillStyle = '#08191f';
+    ctx.fillRect(0, 0, 1280, 143);
+    ctx.fillRect(0, 674, 1280, 46);
+    ctx.fillStyle = '#34565a';
+    ctx.fillRect(0, 142, 1280, 1);
+    ctx.fillRect(0, 674, 1280, 1);
+    ctx.fillStyle = '#203b40';
+    ctx.fillRect(308, 92, 664, 1);
+    ctx.fillRect(639, 100, 1, 27);
+
+    writeText(ctx, 'LANTERNS', 44, 34, { size: 15, color: colors.muted, track: 2 });
+    drawLanterns(ctx, world.lives);
+    writeText(ctx, 'SCORE', 640, 30, { size: 16, align: 'center', color: colors.amber, track: 5 });
+    writeText(ctx, String(world.score).padStart(6, '0'), 640, 80,
+      { size: 53, align: 'center', track: 2 });
+    writeText(ctx, 'WAVE', 1236, 34, { size: 16, align: 'right', color: colors.muted, track: 3 });
+    writeText(ctx, String(world.wave).padStart(2, '0'), 1240, 79,
+      { size: 48, align: 'right', color: colors.cream });
+    writeText(ctx, 'WRAITHS NEAR ×' + threats, 44, 119,
+      { size: 18, color: threats ? colors.coral : colors.muted });
+
+    const active = world.comboTime > 0 && world.combo > 1;
+    if (active) {
+      writeText(ctx, 'COMBO ×' + world.combo, 1236, 119, { size: 20, align: 'right', color: colors.amber });
+      ctx.fillStyle = colors.amber;
+      ctx.fillRect(1236 - 104 * world.comboTime / 4, 125, 104 * world.comboTime / 4, 2);
+    }
+
+    drawQuotaMeter(ctx, world);
+    drawHeatMeter(ctx, world);
+    writeText(ctx, 'AIM  MOUSE / ← →', 36, 703, { size: 15, color: colors.muted });
+    writeText(ctx, 'FOCUS  HOLD LMB / SPACE', 385, 703, { size: 15, color: colors.cream });
+    writeText(ctx, 'P  PAUSE     M  ' + (muted ? 'UNMUTE' : 'MUTE') + '     R  RESTART', 1244, 703,
+      { size: 15, color: colors.muted, align: 'right' });
+  }
+
+  function drawFloaters(ctx, world) {
+    const placements = [];
+    for (const floater of world.floaters) {
+      const { x, kind } = floater;
+      let y = floater.y;
+      while (placements.some(other => Math.abs(other.x - x) < 145 && Math.abs(other.y - y) < 44)) y += 46;
+      if (y > 628) continue;
+      placements.push({ x, y });
+      const color = kind === 'rescue' ? colors.foam : kind === 'danger' ? colors.coral : colors.amber;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, floater.life * 2.7);
+      writeText(ctx, floater.value, x, y, { size: 28, color, align: 'center', stroke: 5 });
+      writeText(ctx, floater.detail, x, y + 18, { size: 12, color, align: 'center', stroke: 4 });
+      ctx.restore();
+    }
+  }
+
+  function drawAlerts(ctx, world) {
+    const notice = world.notice;
+    if (world.boss && (!notice || notice.kind === 'wave' || notice.life <= 0 || notice.title === 'FOG MOTHER')) {
+      const boss = world.boss;
+      const x = 470;
+      const y = 604;
+      cutPanel(ctx, x, y, 340, 52, 10, '#201929', '#925067');
+      writeText(ctx, '⚠  FOG MOTHER', 640, y + 23, { size: 19, color: colors.coral, align: 'center', track: 2 });
+      ctx.fillStyle = '#472538';
+      ctx.fillRect(x + 18, y + 33, 304, 7);
+      ctx.fillStyle = '#ff6e8e';
+      ctx.fillRect(x + 18, y + 33, 304 * boss.hp / boss.maxHp, 7);
+      return;
+    }
+
+    if (!notice || notice.life <= 0) return;
+    const color = notice.kind === 'danger' ? colors.coral : colors.amber;
+    cutPanel(ctx, lighthouse.x - 176, 604, 352, 52, 10, '#0a1920', color);
+    writeText(ctx, notice.title, lighthouse.x, 626, { size: 19, color, align: 'center', track: 2 });
+    writeText(ctx, notice.detail, lighthouse.x, 646, { size: 13, align: 'center', color: colors.muted });
+  }
+
+  function drawTitle(ctx, best) {
+    const shade = ctx.createLinearGradient(0, 0, 780, 0);
+    shade.addColorStop(0, '#061217');
+    shade.addColorStop(.69, 'rgba(6,18,23,.98)');
+    shade.addColorStop(1, 'rgba(6,18,23,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, 780, 720);
+
+    ctx.fillStyle = colors.amber;
+    ctx.fillRect(63, 88, 56, 3);
+    writeText(ctx, 'LIGHT', 58, 215, { size: 118, face: display, weight: 900, track: -3 });
+    writeText(ctx, 'KEEPER', 58, 315, { size: 118, face: display, weight: 900, track: -5, color: colors.amber });
+    writeText(ctx, 'Guide ships home. Burn the fog wraiths.', 66, 365, { size: 19, color: colors.cream });
+    ctx.fillStyle = colors.line;
+    ctx.fillRect(66, 390, 437, 1);
+
+    writeText(ctx, 'AIM', 66, 423, { size: 16, color: colors.foam, track: 2 });
+    writeText(ctx, 'Mouse or ← →', 200, 423, { size: 17 });
+    writeText(ctx, 'FOCUS', 66, 453, { size: 16, color: colors.foam, track: 2 });
+    writeText(ctx, 'Hold left mouse or Space', 200, 453, { size: 17 });
+    writeText(ctx, 'PAUSE / MUTE', 66, 483, { size: 15, color: colors.foam });
+    writeText(ctx, 'P / M', 200, 483, { size: 17 });
+    writeText(ctx, 'RESTART', 66, 513, { size: 15, color: colors.foam, track: 1 });
+    writeText(ctx, 'R', 200, 513, { size: 17 });
+    writeText(ctx, 'Focus burns faster. Release to cool.', 66, 541, { size: 14, color: colors.muted });
+    writeText(ctx, 'Longer drifts earn up to ×2 on rescue.', 66, 561, { size: 14, color: colors.muted });
+    cutPanel(ctx, 66, 580, 437, 52, 10, colors.amber);
+    writeText(ctx, 'ENTER / CLICK TO PLAY', 285, 613, { size: 19, align: 'center', color: '#102127', track: 1 });
+    writeText(ctx, 'HIGH SCORE  ' + String(best).padStart(6, '0'), 66, 669, { size: 16, color: colors.muted, track: 2 });
+  }
+
+  function drawGameOver(ctx, world, best) {
+    ctx.fillStyle = 'rgba(3, 11, 16, .70)';
+    ctx.fillRect(0, 143, 1280, 531);
+    cutPanel(ctx, 315, 167, 650, 478, 19, '#0b1d25', '#466268');
+    writeText(ctx, 'GAME OVER', 640, 251, { size: 76, face: display, color: colors.cream, align: 'center', weight: 900, track: -2 });
+    writeText(ctx, world.notice.detail.toUpperCase(), 640, 284,
+      { size: 14, color: colors.coral, align: 'center', track: 2 });
+    writeText(ctx, 'FINAL SCORE', 640, 333, { size: 18, color: colors.amber, align: 'center', track: 4 });
+    writeText(ctx, String(world.score).padStart(6, '0'), 640, 409, { size: 83, align: 'center', color: colors.amber, track: 2 });
+    ctx.fillStyle = colors.line;
+    ctx.fillRect(348, 447, 584, 1);
+
+    const stats = [
+      ['WAVE REACHED', String(world.wave).padStart(2, '0')],
+      ['SHIPS SAVED', String(world.rescued).padStart(2, '0')],
+      ['WRAITHS BURNED', String(world.burned).padStart(2, '0')]
+    ];
+    stats.forEach(([label, value], i) => {
+      const x = 447 + i * 193;
+      writeText(ctx, value, x, 499, { size: 36, align: 'center' });
+      writeText(ctx, label, x, 526, { size: 14, align: 'center', color: colors.muted });
+    });
+    cutPanel(ctx, 451, 554, 378, 49, 9, colors.amber);
+    writeText(ctx, 'R  /  RESTART', 640, 585, { size: 21, align: 'center', color: '#102127', track: 2 });
+    writeText(ctx, 'HIGH SCORE  ' + String(best).padStart(6, '0'), 640, 627, { size: 13, align: 'center', color: colors.muted, track: 2 });
+  }
+
+  function drawPause(ctx) {
+    ctx.fillStyle = 'rgba(3,11,16,.68)';
+    ctx.fillRect(0, 143, 1280, 531);
+    cutPanel(ctx, 422, 310, 436, 155, 14, '#0b1d25', '#466268');
+    writeText(ctx, 'PAUSED', 640, 382, { size: 53, align: 'center', color: colors.amber, track: 2 });
+    writeText(ctx, 'PRESS P TO RESUME', 640, 424, { size: 17, align: 'center', color: colors.muted, track: 2 });
+  }
+
+  Object.assign(LIGHTKEEPER, {
+    writeText, cutPanel, drawHud, drawFloaters, drawAlerts, drawTitle, drawGameOver, drawPause
+  });
+})();

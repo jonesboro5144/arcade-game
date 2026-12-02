@@ -1,0 +1,432 @@
+'use strict';
+
+(() => {
+  const {
+    width, height, lighthouse, harbor, reefs, colors, turn, distance, bearing, seededRandom,
+    writeText, drawHud, drawFloaters, drawAlerts, drawTitle, drawGameOver, drawPause
+  } = LIGHTKEEPER;
+
+  function polygon(ctx, points, fill, edge, lineWidth = 1) {
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for (const point of points.slice(1)) ctx.lineTo(...point);
+    ctx.closePath();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (edge) {
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+    }
+  }
+
+  function oval(ctx, x, y, rx, ry, fill, edge) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, turn);
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (edge) {
+      ctx.strokeStyle = edge;
+      ctx.stroke();
+    }
+  }
+
+  function segment(ctx, x, y, a, b, color, thickness = 1) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(a, b);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = thickness;
+    ctx.stroke();
+  }
+
+  function makeSea() {
+    const backing = document.createElement('canvas');
+    backing.width = width;
+    backing.height = height;
+    const ctx = backing.getContext('2d');
+    const depth = ctx.createRadialGradient(645, 442, 30, 635, 423, 760);
+    depth.addColorStop(0, '#1f5057');
+    depth.addColorStop(.43, '#12323d');
+    depth.addColorStop(.8, '#0a222d');
+    depth.addColorStop(1, '#071722');
+    ctx.fillStyle = depth;
+    ctx.fillRect(0, 0, width, height);
+    const random = seededRandom(589902);
+
+    for (let i = 0; i < 7900; i++) {
+      const tint = random();
+      ctx.fillStyle = tint > .56 ? 'rgba(147,217,201,.065)' : 'rgba(1,11,22,.14)';
+      ctx.fillRect(random() * width, random() * height, 1 + random() * 5, 1);
+    }
+
+    for (let i = 0; i < 575; i++) {
+      const x = random() * width;
+      const y = random() * height;
+      const length = 10 + random() * 34;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + length * .55, y - 3, x + length, y);
+      ctx.strokeStyle = 'rgba(115,188,181,' + (.045 + random() * .09) + ')';
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(lighthouse.x, lighthouse.y);
+    ctx.strokeStyle = 'rgba(130,207,200,.12)';
+    for (const radius of [117, 220, 322, 424, 526]) {
+      ctx.setLineDash(radius === 117 ? [1, 9] : [3, 8]);
+      oval(ctx, 0, 0, radius, radius, null, 'rgba(130,207,200,.135)');
+    }
+    ctx.setLineDash([]);
+    for (let i = 0; i < 72; i++) {
+      const a = i * turn / 72;
+      segment(ctx, Math.cos(a) * 424, Math.sin(a) * 424, Math.cos(a) * 433, Math.sin(a) * 433,
+        'rgba(130,207,200,.21)');
+    }
+    ctx.restore();
+    return backing;
+  }
+
+  function drawFog(ctx, world) {
+    const fog = world.difficulty.fog;
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 296.7 + world.time * (4 + i % 3) + 400) % 1618 - 165;
+      const y = 146 + (i * 47.73) % 510;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1, .19 + i % 3 * .025);
+      const gradient = ctx.createRadialGradient(0, 0, 1, 0, 0, 145 + i % 4 * 34);
+      gradient.addColorStop(0, 'rgba(94,171,173,' + (.077 + fog * .37) + ')');
+      gradient.addColorStop(.55, 'rgba(90,150,163,' + fog * .21 + ')');
+      gradient.addColorStop(1, 'rgba(90,150,163,0)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(-260, -260, 520, 520);
+      ctx.restore();
+    }
+  }
+
+  function drawReef(ctx, reef, time, index) {
+    const r = reef.radius;
+    ctx.save();
+    ctx.translate(reef.x, reef.y);
+    for (let i = 0; i < 3; i++) {
+      const shift = (time * 6 + i * 8) % 24;
+      ctx.lineWidth = 1.35;
+      oval(ctx, 0, 4, r + shift, r * .54 + shift * .55, null,
+        'rgba(131,208,190,' + ((1 - shift / 24) * .37) + ')');
+    }
+    ctx.scale(r / 30, r / 30);
+    if (index % 2) ctx.scale(-1, 1);
+    polygon(ctx, [[-33, 3], [-21, -13], [-10, -14], [0, -31], [17, -27], [31, -6], [32, 9], [13, 15], [-14, 14]],
+      '#0a1c24', '#3d6469', 1.4);
+    polygon(ctx, [[-33, 3], [-21, -13], [-10, -14], [0, -31], [17, -27], [11, -11], [-6, -4], [-15, 7]],
+      '#23414a');
+    polygon(ctx, [[-10, -14], [0, -31], [17, -27], [8, -23], [3, -13], [-6, -10]], '#39565c');
+    polygon(ctx, [[9, -7], [21, -14], [31, -6], [32, 9], [13, 15]], '#07151d');
+    ctx.restore();
+  }
+
+  function drawHarbor(ctx, world) {
+    const { x, y } = harbor;
+    ctx.save();
+    ctx.translate(x, y);
+
+    const water = ctx.createRadialGradient(0, 0, 10, 0, 0, 180);
+    water.addColorStop(0, 'rgba(73,206,173,.27)');
+    water.addColorStop(1, 'rgba(73,206,173,0)');
+    ctx.fillStyle = water;
+    ctx.fillRect(-180, -180, 360, 360);
+    ctx.lineWidth = 1;
+    oval(ctx, 0, 0, 29 + Math.sin(world.time * 3) * 2, 20, 'rgba(76,191,165,.14)', '#74cbb7');
+
+    const shore = [[-208, 140], [-169, 104], [-127, 95], [-101, 65], [-83, 61], [-62, 23],
+      [-38, 29], [-37, 54], [-22, 66], [20, 66], [36, 53], [39, 32], [58, 23],
+      [82, 46], [115, 66], [125, 91], [174, 112], [207, 140], [207, 167], [-208, 167]];
+    polygon(ctx, shore, '#10292b', '#5a8f80', 2.5);
+    polygon(ctx, [[-197, 151], [-148, 118], [-113, 115], [-70, 71], [-44, 69], [-25, 79], [24, 79],
+      [58, 58], [77, 61], [104, 98], [150, 118], [178, 147], [191, 166], [-190, 166]], '#1d3d39');
+    polygon(ctx, [[-169, 104], [-127, 95], [-101, 65], [-83, 61], [-62, 23], [-38, 29],
+      [-62, 37], [-76, 76], [-100, 83], [-125, 105]], '#284748');
+    polygon(ctx, [[39, 32], [58, 23], [82, 46], [115, 66], [125, 91], [174, 112],
+      [145, 111], [108, 87], [98, 71], [75, 64], [56, 40]], '#284748');
+
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      polygon(ctx, [[37, 48], [37, 10], [58, 10], [63, 48]], '#685547', '#bb9c70', 1.5);
+      for (let i = 0; i < 6; i++) segment(ctx, 39, 16 + i * 5, 59, 16 + i * 5, '#312f2b');
+      ctx.fillStyle = '#7adcca';
+      ctx.shadowColor = '#6fedc7';
+      ctx.shadowBlur = 11;
+      ctx.fillRect(35, 8, 5, 5);
+      ctx.restore();
+    }
+    polygon(ctx, [[-7, 2], [0, 9], [7, 2], [0, 13]], '#c5f9d3');
+    writeText(ctx, 'HARBOR', 0, 51, { size: 14, track: 2, color: colors.foam, align: 'center', stroke: 4 });
+    ctx.restore();
+  }
+
+  function traceBeam(ctx, angle, spread) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 1400, angle - spread, angle + spread);
+    ctx.closePath();
+  }
+
+  function drawLighthouseBeam(ctx, beam, time) {
+    if (beam.blackout > 0) return;
+    ctx.save();
+    ctx.translate(lighthouse.x, lighthouse.y);
+    const halo = ctx.createRadialGradient(0, 0, 5, 0, 0, 880);
+    halo.addColorStop(0, 'rgba(255,243,166,.77)');
+    halo.addColorStop(.22, 'rgba(255,209,114,.51)');
+    halo.addColorStop(.67, 'rgba(255,178,77,.26)');
+    halo.addColorStop(1, 'rgba(238,161,70,.05)');
+    ctx.globalCompositeOperation = 'screen';
+    const glow = ctx.createRadialGradient(0, 0, 12, 0, 0, 98);
+    glow.addColorStop(0, 'rgba(255,226,146,.4)');
+    glow.addColorStop(1, 'rgba(255,185,85,0)');
+    oval(ctx, 0, 0, 98, 98, glow);
+    traceBeam(ctx, beam.angle, beam.spread);
+    ctx.fillStyle = halo;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    for (const part of [-1, -.26, .26, 1]) {
+      const a = beam.angle + beam.spread * part * .99;
+      const ray = ctx.createLinearGradient(0, 0, Math.cos(a) * 850, Math.sin(a) * 850);
+      ray.addColorStop(0, 'rgba(255,245,180,.85)');
+      ray.addColorStop(.5, 'rgba(255,201,108,.4)');
+      ray.addColorStop(1, 'rgba(255,183,82,0)');
+      segment(ctx, 0, 0, Math.cos(a) * 960, Math.sin(a) * 960, ray, Math.abs(part) === 1 ? 2.3 : 1.2);
+    }
+    const dust = seededRandom(395573);
+    for (let i = 0; i < 310; i++) {
+      const a = beam.angle + (dust() * 2 - 1) * beam.spread;
+      const d = 32 + (dust() * 800 + time * (8 + i % 3)) % 800;
+      ctx.fillStyle = 'rgba(255,219,148,' + dust() * .38 + ')';
+      ctx.fillRect(Math.cos(a) * d, Math.sin(a) * d, 2 + dust() * 4, 1);
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawTower(ctx, world) {
+    const { x, y } = lighthouse;
+    const blackedOut = world.beam.blackout > 0 || world.ended;
+    ctx.save();
+    ctx.translate(x, y);
+    if (world.shield > 0 && !world.ended) {
+      ctx.lineWidth = 3;
+      oval(ctx, 0, 0, 43 + Math.sin(world.time * 24) * 4, 43, 'rgba(115,231,208,.09)',
+        Math.sin(world.time * 26) > 0 ? '#9cf8df' : '#537e84');
+    }
+
+    oval(ctx, 0, 48, 47, 16, 'rgba(1,11,17,.52)');
+    polygon(ctx, [[-42, 46], [-31, 35], [29, 35], [43, 46], [37, 58], [-38, 58]],
+      '#273942', '#526769', 1.5);
+    polygon(ctx, [[-28, 49], [-19, -2], [18, -2], [28, 49], [17, 54], [-20, 54]],
+      '#dbc7a0', '#071621', 3);
+    polygon(ctx, [[7, 3], [18, -2], [28, 49], [17, 54], [10, 50]], '#897963');
+    polygon(ctx, [[-22, 19], [22, 19], [25, 33], [-25, 33]], '#b15344');
+    polygon(ctx, [[-25, 33], [25, 33], [22, 37], [-26, 37]], '#793d39');
+    ctx.fillStyle = '#162831';
+    ctx.fillRect(-5, 38, 11, 16);
+    ctx.fillStyle = '#edac6c';
+    ctx.fillRect(-2, 42, 5, 10);
+    polygon(ctx, [[-31, 6], [30, 6], [27, 13], [-26, 13]], '#203443', '#91a097', 1.5);
+
+    if (!blackedOut) {
+      ctx.shadowColor = '#ffbe54';
+      ctx.shadowBlur = 22;
+    }
+    polygon(ctx, [[-22, 4], [-18, -16], [18, -16], [22, 4]],
+      blackedOut ? '#41424a' : '#ffda83', blackedOut ? '#94636b' : '#fff5bb', 2);
+    ctx.shadowBlur = 0;
+    segment(ctx, -7, -16, -9, 4, '#534542', 2);
+    segment(ctx, 7, -16, 9, 4, '#534542', 2);
+    polygon(ctx, [[-27, -16], [-19, -23], [-4, -30], [3, -30], [21, -23], [27, -16]],
+      '#b85a45', '#f8a16f', 1.6);
+    polygon(ctx, [[1, -29], [21, -23], [27, -16], [11, -17]], '#753b38');
+    segment(ctx, 0, -29, 0, -39, '#afaa96', 2);
+    oval(ctx, 0, -39, 2.5, 2.5, blackedOut ? '#936272' : '#ffdc88');
+    ctx.restore();
+  }
+
+  function drawShip(ctx, ship) {
+    if (ship.wake.length > 2) {
+      const color = ship.helm > 0 ? '110,227,196' : '99,158,160';
+      for (const side of [-1, 1]) {
+        for (let i = 1; i < ship.wake.length; i++) {
+          const a = ship.wake[i - 1];
+          const b = ship.wake[i];
+          const gap = side * (2 + (ship.wake.length - i) * .91);
+          const px = Math.sin(ship.heading) * gap;
+          const py = -Math.cos(ship.heading) * gap;
+          segment(ctx, a.x + px, a.y + py, b.x + px, b.y + py,
+            'rgba(' + color + ',' + i / ship.wake.length * .59 + ')', 2.2);
+        }
+      }
+    }
+
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.heading);
+    if (ship.lit) {
+      ctx.shadowColor = '#fac66f';
+      ctx.shadowBlur = 13;
+    }
+    const rim = ship.lit ? '#fff0a5' : ship.helm > 0 ? '#8ee3cc' : '#d1ab72';
+    polygon(ctx, [[24, 0], [14, 9], [-15, 10], [-21, 5], [-21, -5], [-15, -10], [14, -9]],
+      ship.lit ? '#65412c' : '#2b3537', rim, 2);
+    ctx.shadowBlur = 0;
+    polygon(ctx, [[18, 0], [11, 6], [-16, 6], [-18, -5], [11, -6]], ship.lit ? '#b28043' : '#677b70');
+    ctx.fillStyle = '#e9d1a1';
+    ctx.fillRect(-5, -6, 11, 12);
+    ctx.fillStyle = '#243a3d';
+    ctx.fillRect(2, -5, 3, 10);
+    ctx.fillStyle = '#ffc875';
+    ctx.fillRect(-14, -9, 4, 3);
+    ctx.fillRect(-14, 6, 4, 3);
+    ctx.restore();
+  }
+
+  function drawWraith(ctx, wraith, closest, time) {
+    const swift = wraith.kind === 'swift';
+    const boss = wraith.kind === 'boss';
+    const size = wraith.radius;
+    const neon = closest ? '#ff8490' : boss ? '#fb82ad' : swift ? '#e87eb2' : '#bb6b92';
+    const facing = bearing(wraith, lighthouse);
+    const sway = Math.sin(time * 5 + wraith.phase);
+    ctx.save();
+    ctx.translate(wraith.x, wraith.y);
+    const mist = ctx.createRadialGradient(0, 0, 4, 0, 0, size * 2.7);
+    mist.addColorStop(0, closest || boss ? 'rgba(235,73,117,.38)' : 'rgba(181,74,140,.28)');
+    mist.addColorStop(1, 'rgba(196,63,124,0)');
+    oval(ctx, 0, 0, size * 2.7, size * 2.7, mist);
+    ctx.save();
+    ctx.rotate(facing);
+    ctx.scale(size / 20, size / 20);
+    ctx.beginPath();
+    ctx.moveTo(19, 0);
+    ctx.bezierCurveTo(21, -12, 4, -22, -7, -16);
+    ctx.bezierCurveTo(-15, -14, -25, -11, -37, -17 - sway * 3);
+    ctx.bezierCurveTo(-33, -9, -25, -5, -19, -4);
+    ctx.quadraticCurveTo(-22, 0, -32, 0 + sway * 3);
+    ctx.quadraticCurveTo(-24, 6, -17, 5);
+    ctx.quadraticCurveTo(-19, 12, -29, 15 + sway * 4);
+    ctx.bezierCurveTo(-15, 18, -6, 12, 3, 16);
+    ctx.bezierCurveTo(12, 18, 21, 7, 19, 0);
+    ctx.fillStyle = wraith.lit ? '#5f2b46' : '#28192e';
+    ctx.fill();
+    ctx.strokeStyle = wraith.lit ? '#ffcd98' : neon;
+    ctx.lineWidth = closest ? 2.1 : 1.45;
+    ctx.stroke();
+
+    polygon(ctx, [[14, -9], [8, -3], [4, -4], [5, -11]], '#ff9aab');
+    polygon(ctx, [[14, 9], [8, 3], [4, 4], [5, 11]], '#ff9aab');
+    if (boss) {
+      polygon(ctx, [[-4, -15], [-19, -30], [1, -22], [12, -16], [0, -18]], '#953e68', '#ffa0bf');
+      polygon(ctx, [[-4, 15], [-19, 30], [1, 22], [12, 16], [0, 18]], '#953e68', '#ffa0bf');
+      polygon(ctx, [[12, 0], [4, -3], [-2, 0], [4, 3]], '#ffc3b9');
+    }
+    ctx.restore();
+
+    const barW = boss ? 94 : size * 2.1;
+    ctx.fillStyle = '#1e1724';
+    ctx.fillRect(-barW / 2 - 2, -size - 15, barW + 4, 8);
+    ctx.fillStyle = wraith.lit ? '#ffbb75' : neon;
+    ctx.fillRect(-barW / 2, -size - 13, barW * Math.max(0, wraith.hp / wraith.maxHp), 4);
+    if (closest && !boss) {
+      ctx.fillStyle = '#ff8490';
+      polygon(ctx, [[-4, -size - 23], [4, -size - 23], [0, -size - 18]], '#ff8490');
+    }
+    ctx.restore();
+  }
+
+  function drawEffects(ctx, world) {
+    for (const particle of world.particles) {
+      ctx.globalAlpha = particle.life / particle.maxLife;
+      ctx.fillStyle = particle.kind === 'spark' ? '#ffcf77' : particle.kind === 'foam' ? '#9cf7d4' : '#ff8090';
+      ctx.fillRect(particle.x, particle.y, particle.size * 1.55, particle.size);
+    }
+    ctx.globalAlpha = 1;
+    for (const ember of world.embers) {
+      ctx.shadowColor = '#ffc96c';
+      ctx.shadowBlur = 13;
+      oval(ctx, ember.x, ember.y, 5, 5, '#fff1aa');
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  function drawRain(ctx, time) {
+    for (let i = 0; i < 115; i++) {
+      const x = (i * 151.91 - time * 134 % 1430 + 1450) % 1430 - 40;
+      const y = (i * 67.41 + time * (268 + i % 4 * 18)) % 780 - 30;
+      segment(ctx, x, y, x - 6, y + 16, 'rgba(138,202,213,.23)');
+    }
+  }
+
+  function createRenderer(canvas) {
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const sea = makeSea();
+
+    function drawPlayfield(world) {
+      ctx.drawImage(sea, 0, 0);
+      ctx.save();
+      if (world.shake > 0) {
+        ctx.translate(Math.sin(world.shake * 101) * world.shake * 23, Math.cos(world.shake * 139) * world.shake * 17);
+      }
+      drawFog(ctx, world);
+      reefs.forEach((reef, index) => drawReef(ctx, reef, world.time, index));
+      drawHarbor(ctx, world);
+      if (!world.ended) drawLighthouseBeam(ctx, world.beam, world.time);
+      for (const ship of world.ships) drawShip(ctx, ship);
+      let closest;
+      for (const wraith of world.wraiths) {
+        if (!closest || distance(wraith, lighthouse) < distance(closest, lighthouse)) closest = wraith;
+      }
+      for (const wraith of world.wraiths) drawWraith(ctx, wraith, wraith === closest, world.time);
+      drawTower(ctx, world);
+      drawEffects(ctx, world);
+      if (world.rain) drawRain(ctx, world.time);
+      ctx.restore();
+    }
+
+    function drawFrame(frame) {
+      const { world, mode, best, muted } = frame;
+      if (mode === 'title') {
+        ctx.drawImage(sea, 0, 0);
+        ctx.save();
+        ctx.translate(241, -20);
+        drawPlayfield(world);
+        ctx.restore();
+        drawTitle(ctx, best);
+        return;
+      }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 143, 1280, 531);
+      ctx.clip();
+      drawPlayfield(world);
+      if (mode === 'play') {
+        drawFloaters(ctx, world);
+        drawAlerts(ctx, world);
+      }
+      ctx.restore();
+      drawHud(ctx, world, muted);
+      if (mode === 'end') drawGameOver(ctx, world, best);
+      if (mode === 'pause') drawPause(ctx);
+    }
+
+    return drawFrame;
+  }
+
+  LIGHTKEEPER.createRenderer = createRenderer;
+})();

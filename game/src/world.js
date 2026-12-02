@@ -1,0 +1,218 @@
+'use strict';
+
+(() => {
+  const {
+    lighthouse, harbor, waves, points, seededRandom, clamp, createBeam, updateBeam, distance,
+    launchShip, summonWraith, sailShip, moveWraith, scatterParticles, dropEmbers, updateEffects
+  } = LIGHTKEEPER;
+  const shippingLanes = [
+    { x: 1190, y: 206, dx: 32, dy: 24, drift: .39 },
+    { x: 50, y: 343, dx: 37, dy: -10, drift: -.43 },
+    { x: 672, y: 157, dx: 23, dy: 26, drift: .48 },
+    { x: 1231, y: 417, dx: 29, dy: -21, drift: .53 },
+    { x: 68, y: 205, dx: 28, dy: 27, drift: -.34 },
+    { x: 925, y: 160, dx: 17, dy: 25, drift: .53 },
+    { x: 65, y: 600, dx: 34, dy: 14, drift: -.56 },
+    { x: 1224, y: 609, dx: 36, dy: -10, drift: .56 }
+  ];
+  const fogBanks = [
+    { x: 1081, y: 242 }, { x: 102, y: 412 }, { x: 589, y: 170 },
+    { x: 1171, y: 455 }, { x: 215, y: 185 }, { x: 907, y: 165 },
+    { x: 140, y: 615 }, { x: 1165, y: 624 }
+  ];
+
+  function difficultyAt(wave) {
+    if (wave <= waves.length) return waves[wave - 1];
+    const extra = wave - waves.length;
+    const last = waves[waves.length - 1];
+    return {
+      quota: Math.min(16, last.quota + extra),
+      fog: Math.min(.62, last.fog + extra * .035),
+      wraithEvery: Math.max(1.45, last.wraithEvery - extra * .10),
+      speed: Math.min(75, last.speed + extra * 3),
+      health: Math.min(2.55, last.health + extra * .11),
+      fleet: last.fleet
+    };
+  }
+
+  function createWorld(seed) {
+    const world = {
+      seed, random: seededRandom(seed), fxRandom: seededRandom(seed ^ 0x61c88647),
+      time: 0, wave: 1, waveTime: 0, difficulty: difficultyAt(1), rain: false,
+      beam: createBeam(), ships: [], wraiths: [], particles: [], embers: [], floaters: [], events: [],
+      score: 0, lives: 3, saved: 0, rescued: 0, burned: 0, sunk: 0, bestCombo: 0, combo: 0,
+      comboTime: 0, shield: 0, shake: 0, hitStop: 0, ended: false,
+      fleetClock: .28, threatClock: 2.1, lane: 0, threatLane: 0, boss: null,
+      notice: null
+    };
+    return world;
+  }
+
+  function announce(world, title, detail, kind, duration) {
+    world.notice = { title, detail, kind, duration, life: duration };
+  }
+
+  function floatPoints(world, at, value, detail, kind) {
+    world.floaters.push({
+      x: clamp(at.x, 104, 1175), y: clamp(at.y - 22, 174, 638), value, detail, kind, life: 1.48
+    });
+  }
+
+  function awardPoints(world, base, at, detail, kind) {
+    world.combo = world.comboTime > 0 ? Math.min(8, world.combo + 1) : 1;
+    world.comboTime = 4;
+    world.bestCombo = Math.max(world.bestCombo, world.combo);
+    const added = Math.round(base * world.combo);
+    world.score += added;
+    floatPoints(world, at, '+' + added, detail, kind);
+  }
+
+  function sendFleet(world) {
+    const lane = shippingLanes[world.lane % shippingLanes.length];
+    world.lane++;
+    for (let i = 0; i < world.difficulty.fleet; i++) {
+      const offset = i - (world.difficulty.fleet - 1) / 2;
+      launchShip(world, lane.x + offset * lane.dx + world.random() * 9,
+        lane.y + offset * lane.dy + world.random() * 14, lane.drift + offset * .10);
+    }
+  }
+
+  function sendWraiths(world) {
+    const lane = fogBanks[world.threatLane % fogBanks.length];
+    const swift = world.wave >= 3 && world.threatLane % 3 === 2;
+    world.threatLane++;
+    const x = lane.x + (world.random() - .5) * 46;
+    const y = lane.y + (world.random() - .5) * 40;
+    summonWraith(world, x, y, swift ? 'swift' : 'wraith');
+    if (world.wave >= 4 && world.threatLane % 2 === 1) {
+      summonWraith(world, x + (x > lighthouse.x ? -54 : 54), y + 38);
+    }
+  }
+
+  function raiseWave(world) {
+    world.wave++;
+    world.waveTime = 0;
+    world.saved = 0;
+    world.difficulty = difficultyAt(world.wave);
+    world.rain = world.wave >= 6;
+    world.fleetClock = .35;
+    world.threatClock = .8;
+    if (world.wave >= 5 && !world.boss) {
+      world.boss = summonWraith(world, 710, 187, 'boss');
+      announce(world, 'FOG MOTHER', 'Keep her brood off the lantern', 'danger', 11);
+      world.events.push('boss');
+      return;
+    }
+    const detail = world.rain ? 'Rain over the harbor' : 'Fog thickening';
+    announce(world, 'WAVE ' + world.wave, detail, 'wave', 2);
+    world.events.push('wave');
+  }
+
+  function resolveShip(world, ship, result) {
+    if (result === 'sink') {
+      world.score = Math.max(0, world.score - points.sunk);
+      world.combo = 0;
+      world.comboTime = 0;
+      world.sunk++;
+      floatPoints(world, ship, '−' + points.sunk, 'ON THE REEF', 'danger');
+      scatterParticles(world, ship, 19, 'foam', 10);
+      world.events.push('sink');
+      return;
+    }
+
+    const daring = 1 + Math.min(1, Math.floor(ship.dark * 4) / 40);
+    world.saved = Math.min(world.saved + 1, world.difficulty.quota);
+    world.rescued++;
+    awardPoints(world, points.ship * daring, { x: harbor.x + 111, y: harbor.y - 39 },
+      daring > 1 ? 'DARING RESCUE ×' + daring.toFixed(1) : 'SHIP SAFE', 'rescue');
+    scatterParticles(world, harbor, 18, 'foam', 10);
+    world.events.push('rescue');
+  }
+
+  function resolveWraith(world, wraith, result) {
+    if (wraith === world.boss) world.boss = null;
+    if (result === 'burn') {
+      world.burned++;
+      const value = wraith.kind === 'boss' ? points.boss : world.beam.focused ? points.focusedWraith : points.wraith;
+      dropEmbers(world, wraith, value);
+      scatterParticles(world, wraith, wraith.kind === 'boss' ? 70 : 26, 'spark', wraith.radius * .95);
+      world.events.push('burn');
+      return;
+    }
+
+    scatterParticles(world, lighthouse, 28, 'impact', 24);
+    if (world.shield > 0) return;
+    world.lives--;
+    world.shield = 1.75;
+    world.shake = .39;
+    world.hitStop = .115;
+    world.events.push('hit');
+    announce(world, 'LANTERN LOST', wraith.kind === 'boss' ? 'The Fog Mother reached the tower' : 'A wraith reached the tower', 'danger', 2.2);
+    if (world.lives === 0) {
+      world.ended = true;
+      world.events.push('end');
+    }
+  }
+
+  function stepWorld(world, controls, dt) {
+    world.events.length = 0;
+    if (world.ended) return;
+    world.shake = Math.max(0, world.shake - dt);
+    if (world.hitStop > 0) {
+      world.hitStop -= dt;
+      return;
+    }
+
+    world.time += dt;
+    world.waveTime += dt;
+    world.shield = Math.max(0, world.shield - dt);
+    world.comboTime = Math.max(0, world.comboTime - dt);
+    if (world.notice) world.notice.life -= dt;
+    if (updateBeam(world.beam, controls, dt)) {
+      world.events.push('heat');
+      announce(world, 'BEAM OFFLINE', 'Lantern cooling', 'danger', 3);
+    }
+
+    world.fleetClock -= dt;
+    world.threatClock -= dt;
+    if (world.fleetClock <= 0 && world.ships.length < 11) {
+      world.fleetClock = world.wave === 1 ? 4.15 : 3.65;
+      sendFleet(world);
+    }
+    if (world.threatClock <= 0) {
+      world.threatClock += world.difficulty.wraithEvery;
+      sendWraiths(world);
+    }
+
+    world.ships = world.ships.filter(ship => {
+      const result = sailShip(world, ship, dt);
+      if (result) resolveShip(world, ship, result);
+      return !result;
+    });
+
+    // Keep brood spawned mid-step in the same array, with movement beginning on the next step.
+    const existing = world.wraiths.length;
+    for (let i = existing - 1; i >= 0; i--) {
+      const wraith = world.wraiths[i];
+      const result = moveWraith(world, wraith, dt);
+      if (!result) continue;
+      world.wraiths.splice(i, 1);
+      resolveWraith(world, wraith, result);
+      if (world.ended) return;
+    }
+
+    updateEffects(world, dt);
+    world.embers = world.embers.filter(ember => {
+      if (ember.life > 0) return true;
+      awardPoints(world, ember.value, ember.origin, ember.boss ? 'FOG MOTHER BANISHED' : 'EMBER', 'burn');
+      return false;
+    });
+    if (world.saved >= world.difficulty.quota) raiseWave(world);
+  }
+
+  function nearbyThreats(world) {
+    return world.wraiths.filter(wraith => distance(wraith, lighthouse) < 275).length;
+  }
+
+  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats });
+})();
