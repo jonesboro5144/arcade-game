@@ -41,7 +41,7 @@
       seed, random: seededRandom(seed), fxRandom: seededRandom(seed ^ 0x61c88647),
       time: 0, wave: 1, waveTime: 0, difficulty: difficultyAt(1), rain: false,
       beam: createBeam(), ships: [], wraiths: [], particles: [], embers: [], floaters: [], events: [],
-      score: 0, lives: 3, saved: 0, rescued: 0, burned: 0, sunk: 0, bestCombo: 0, combo: 0,
+      score: 0, lives: 3, saved: 0, rescued: 0, burned: 0, sunk: 0, grazes: 0, bestCombo: 0, combo: 0,
       comboTime: 0, shield: 0, shake: 0, hitStop: 0, ended: false,
       fleetClock: .28, threatClock: 2.1, lane: 0, threatLane: 0, boss: null,
       burnTime: 0, freezeTime: 0, charges: 1,
@@ -85,9 +85,10 @@
     const lane = fogBanks[world.threatLane % fogBanks.length];
     const swift = world.wave >= 3 && world.threatLane % 3 === 2;
     world.threatLane++;
+    const elite = world.wave >= 3 && world.threatLane % 4 === 0;
     const x = lane.x + (world.random() - .5) * 46;
     const y = lane.y + (world.random() - .5) * 40;
-    summonWraith(world, x, y, swift ? 'swift' : 'wraith');
+    summonWraith(world, x, y, elite ? 'elite' : swift ? 'swift' : 'wraith');
     if (world.wave >= 4 && world.threatLane % 2 === 1) {
       summonWraith(world, x + (x > lighthouse.x ? -54 : 54), y + 38);
     }
@@ -143,7 +144,8 @@
     if (wraith === world.boss) world.boss = null;
     if (result === 'burn') {
       world.burned++;
-      const value = wraith.kind === 'boss' ? points.boss : world.beam.focused ? points.focusedWraith : points.wraith;
+      const value = wraith.kind === 'boss' ? points.boss : wraith.kind === 'elite' ? points.elite :
+        world.beam.focused ? points.focusedWraith : points.wraith;
       dropEmbers(world, wraith, value);
       scatterParticles(world, wraith, wraith.kind === 'boss' ? 70 : 26, 'spark', wraith.radius * .95);
       world.events.push('burn');
@@ -226,7 +228,8 @@
     updateEffects(world, dt);
     world.embers = world.embers.filter(ember => {
       if (ember.life > 0) return true;
-      awardPoints(world, ember.value, ember.origin, ember.boss ? 'FOG MOTHER BANISHED' : 'EMBER', 'burn');
+      const detail = ember.boss ? 'FOG MOTHER BANISHED' : ember.elite ? 'ELITE x3' : 'EMBER';
+      awardPoints(world, ember.value, ember.origin, detail, 'burn');
       return false;
     });
     if (world.saved >= world.difficulty.quota) {
@@ -240,5 +243,5 @@
     return world.wraiths.filter(wraith => distance(wraith, lighthouse) < 275).length;
   }
 
-  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats, announce });
+  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats, announce, awardPoints });
 })();

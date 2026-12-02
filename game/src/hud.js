@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  const { colors, lighthouse, nearbyThreats, turn } = LIGHTKEEPER;
+  const { colors, lighthouse, nearbyThreats, points, turn } = LIGHTKEEPER;
   const mono = '"DejaVu Sans Mono", Consolas, monospace';
   const display = '"Arial Black", "DejaVu Sans", system-ui, sans-serif';
   const skillBoxes = [['fleet', 'Z FLEET', colors.amber], ['frost', 'X FROST', '#a7eaff'], ['burn', 'C BURN', '#ffb574']];
@@ -177,6 +177,7 @@
     writeText(ctx, 'WRAITHS NEAR ×' + threats, 44, 119,
       { size: 18, color: threats ? colors.coral : colors.muted });
 
+    writeText(ctx, 'GRAZE ' + world.grazes, 1117, 119, { size: 23, align: 'right', color: colors.foam });
     const active = world.comboTime > 0 && world.combo > 1;
     if (active) {
       writeText(ctx, 'COMBO ×' + world.combo, 1236, 119, { size: 20, align: 'right', color: colors.amber });
@@ -212,17 +213,25 @@
   function drawAlerts(ctx, world) {
     const notice = world.notice;
     const y = 612;
+    const phaseNotice = notice?.title.startsWith('FOG MOTHER — PHASE ');
     let noticeX = lighthouse.x;
-    if (world.boss && (!notice || notice.kind !== 'danger' || notice.life <= 0 || notice.title === 'FOG MOTHER')) {
+    if (world.boss && (!notice || notice.kind !== 'danger' || notice.life <= 0 ||
+      notice.title === 'FOG MOTHER' || phaseNotice)) {
       const boss = world.boss;
       const x = 470;
       cutPanel(ctx, x, y, 340, 52, 10, '#201929', '#925067');
-      writeText(ctx, '⚠  FOG MOTHER', 640, y + 23, { size: 19, color: colors.coral, align: 'center', track: 2 });
+      writeText(ctx, '⚠  FOG MOTHER', x + 18, y + 23, { size: 19, color: colors.coral, track: 2 });
+      const phaseLabel = ['I', 'II', 'III'][boss.bossPhase - 1];
+      writeText(ctx, 'PHASE ' + phaseLabel, x + 322, y + 23, { size: 13, color: colors.cream, align: 'right' });
       ctx.fillStyle = '#472538';
       ctx.fillRect(x + 18, y + 33, 304, 7);
       ctx.fillStyle = '#ff6e8e';
       ctx.fillRect(x + 18, y + 33, 304 * boss.hp / boss.maxHp, 7);
-      if (notice?.kind !== 'skill') return;
+      ctx.fillStyle = '#201929';
+      for (const threshold of [1 / 3, 2 / 3]) {
+        ctx.fillRect(x + 18 + 304 * threshold - 1, y + 32, 2, 9);
+      }
+      if (notice?.kind !== 'skill' && !phaseNotice) return;
       noticeX = 1030;
     }
 
@@ -231,6 +240,18 @@
     cutPanel(ctx, noticeX - 176, y, 352, 52, 10, '#0a1920', color);
     writeText(ctx, notice.title, noticeX, y + 22, { size: 19, color, align: 'center', track: 2 });
     writeText(ctx, notice.detail, noticeX, y + 42, { size: 13, align: 'center', color: colors.muted });
+  }
+
+  function drawTitlePoints(ctx) {
+    const rewards = [
+      ['WRAITH', points.wraith], ['FOCUSED', points.focusedWraith], ['ELITE', points.elite],
+      ['BOSS', points.boss], ['SHIP', points.ship], ['SUPPLY', '+150']
+    ];
+    rewards.forEach(([label, value], index) => {
+      const x = 66 + (index % 3) * 177;
+      const y = 447 + Math.floor(index / 3) * 40;
+      writeText(ctx, label + ' ' + value, x, y, { size: 26, color: colors.amber });
+    });
   }
 
   function drawTitle(ctx, best) {
@@ -249,20 +270,17 @@
     ctx.fillStyle = colors.line;
     ctx.fillRect(66, 390, 437, 1);
 
-    writeText(ctx, 'AIM', 66, 423, { size: 16, color: colors.foam, track: 2 });
-    writeText(ctx, 'Mouse or ← →', 200, 423, { size: 17 });
-    writeText(ctx, 'FOCUS', 66, 453, { size: 16, color: colors.foam, track: 2 });
-    writeText(ctx, 'Hold left mouse or Space', 200, 453, { size: 17 });
-    writeText(ctx, 'PAUSE / MUTE', 66, 483, { size: 15, color: colors.foam });
-    writeText(ctx, 'P / M', 200, 483, { size: 17 });
-    writeText(ctx, 'RESTART', 66, 513, { size: 15, color: colors.foam, track: 1 });
-    writeText(ctx, 'R', 200, 513, { size: 17 });
+    drawTitlePoints(ctx);
+    writeText(ctx, 'Aim mouse/←→ · Hold LMB/Space for fast burn · Z fleet/X frost/C burn · R restart/P pause/M mute',
+      66, 515, { size: 15, face: 'Arial, sans-serif', color: colors.foam });
     writeText(ctx, 'Focus burns faster. Release to cool.', 66, 538, { size: 14, color: colors.muted });
     writeText(ctx, 'Supply ships grant BURN, FREEZE or escorts.', 66, 558, { size: 14, color: colors.muted });
     writeText(ctx, 'Rescue ships to charge skills: Z fleet - X frost - C burn.', 66, 578, { size: 14, color: colors.muted });
-    cutPanel(ctx, 66, 592, 437, 48, 10, colors.amber);
-    writeText(ctx, 'ENTER / CLICK TO PLAY', 285, 622, { size: 19, align: 'center', color: '#102127', track: 1 });
-    writeText(ctx, 'HIGH SCORE  ' + String(best).padStart(6, '0'), 66, 672, { size: 16, color: colors.muted, track: 2 });
+    writeText(ctx, 'FOG MOTHER AT WAVE 5 · 3 PHASES · ELITES PAY ×3 · COMBO ×8', 66, 598,
+      { size: 14, color: colors.muted });
+    cutPanel(ctx, 66, 610, 437, 48, 10, colors.amber);
+    writeText(ctx, 'ENTER / CLICK TO PLAY', 285, 640, { size: 19, align: 'center', color: '#102127', track: 1 });
+    writeText(ctx, 'HIGH SCORE  ' + String(best).padStart(6, '0'), 66, 690, { size: 16, color: colors.muted, track: 2 });
   }
 
   function drawGameOver(ctx, world, best) {
@@ -272,25 +290,27 @@
     writeText(ctx, 'GAME OVER', 640, 251, { size: 76, face: display, color: colors.cream, align: 'center', weight: 900, track: -2 });
     writeText(ctx, world.notice.detail.toUpperCase(), 640, 284,
       { size: 14, color: colors.coral, align: 'center', track: 2 });
-    writeText(ctx, 'FINAL SCORE', 640, 333, { size: 18, color: colors.amber, align: 'center', track: 4 });
-    writeText(ctx, String(world.score).padStart(6, '0'), 640, 409, { size: 83, align: 'center', color: colors.amber, track: 2 });
+    writeText(ctx, 'FINAL SCORE', 640, 326, { size: 18, color: colors.amber, align: 'center', track: 4 });
+    writeText(ctx, String(world.score).padStart(6, '0'), 640, 393, { size: 83, align: 'center', color: colors.amber, track: 2 });
     ctx.fillStyle = colors.line;
-    ctx.fillRect(348, 447, 584, 1);
+    ctx.fillRect(348, 411, 584, 1);
 
     const stats = [
       ['WAVE REACHED', String(world.wave).padStart(2, '0')],
-      ['SHIPS SAVED', String(world.rescued).padStart(2, '0')],
+      ['TOTAL SHIPS SAVED', String(world.rescued).padStart(2, '0')],
       ['WRAITHS BURNED', String(world.burned).padStart(2, '0')],
-      ['SKILLS USED', String(world.skillsUsed).padStart(2, '0')]
+      ['SKILLS USED', String(world.skillsUsed).padStart(2, '0')],
+      ['BEST COMBO', 'x' + world.bestCombo],
+      ['GRAZES', String(world.grazes)]
     ];
     stats.forEach(([label, value], i) => {
-      const x = 400 + i * 127;
-      writeText(ctx, value, x, 499, { size: 36, align: 'center' });
-      writeText(ctx, label, x, 526, { size: 14, align: 'center', color: colors.muted });
+      const y = 436 + i * 24;
+      writeText(ctx, label, 377, y, { size: 18, color: colors.muted });
+      writeText(ctx, value, 903, y, { size: 22, align: 'right' });
     });
-    cutPanel(ctx, 451, 554, 378, 49, 9, colors.amber);
-    writeText(ctx, 'R  /  RESTART', 640, 585, { size: 21, align: 'center', color: '#102127', track: 2 });
-    writeText(ctx, 'HIGH SCORE  ' + String(best).padStart(6, '0'), 640, 627, { size: 13, align: 'center', color: colors.muted, track: 2 });
+    cutPanel(ctx, 451, 570, 378, 41, 9, colors.amber);
+    writeText(ctx, 'R  /  RESTART', 640, 598, { size: 21, align: 'center', color: '#102127', track: 2 });
+    writeText(ctx, 'HIGH SCORE  ' + String(best).padStart(6, '0'), 640, 630, { size: 13, align: 'center', color: colors.muted, track: 2 });
   }
 
   function drawPause(ctx) {

@@ -14,12 +14,15 @@
   function summonWraith(world, x, y, kind = 'wraith') {
     const boss = kind === 'boss';
     const swift = kind === 'swift';
-    const hp = (boss ? 350 : swift ? 38 : 66) * world.difficulty.health;
+    const elite = kind === 'elite';
+    const hp = (boss ? 350 : swift ? 38 : elite ? 132 : 66) * world.difficulty.health;
+    const speed = world.difficulty.speed * (boss ? .45 : swift ? 1.65 : elite ? .8 : 1);
     const wraith = {
-      x, y, kind, hp, maxHp: hp, speed: world.difficulty.speed * (boss ? .45 : swift ? 1.65 : 1),
-      radius: boss ? 45 : swift ? 14 : 20, phase: world.random() * turn,
-      spawn: 3.4, lit: false, age: 0
+      x, y, kind, hp, maxHp: hp, speed,
+      radius: boss ? 45 : swift ? 14 : elite ? 24 : 20, phase: world.random() * turn,
+      spawn: 3.4, lit: false, age: 0, grazeCd: 0
     };
+    if (boss) Object.assign(wraith, { bossPhase: 1, spawnEvery: 4.7 });
     world.wraiths.push(wraith);
     return wraith;
   }
@@ -53,30 +56,63 @@
     return null;
   }
 
+  function advanceBossPhase(world, wraith) {
+    const health = wraith.hp / wraith.maxHp;
+    const bossPhase = health > .66 ? 1 : health > .33 ? 2 : 3;
+    if (bossPhase === wraith.bossPhase) return;
+    wraith.bossPhase = bossPhase;
+    wraith.spawnEvery = bossPhase === 2 ? 3.4 : 2.6;
+    LIGHTKEEPER.announce(world, bossPhase === 2 ? 'FOG MOTHER — PHASE II' : 'FOG MOTHER — PHASE III',
+      bossPhase === 2 ? 'Brood surge — she calls her young faster' : 'Fog storm — the brood comes faster', 'danger', 2.6);
+    world.events.push('phase');
+  }
+
+  function awardGraze(world, wraith) {
+    const beam = world.beam;
+    if (beam.blackout > 0 || wraith.grazeCd > 0) return;
+    const offset = Math.abs(angleDelta(bearing(lighthouse, wraith), beam.angle));
+    if (offset <= beam.spread || offset > beam.spread + .12) return;
+    LIGHTKEEPER.awardPoints(world, 25, wraith, 'GRAZE', 'graze');
+    world.grazes++;
+    world.events.push('graze');
+    wraith.grazeCd = 1.5;
+  }
+
   function moveWraith(world, wraith, dt) {
-    if (world.freezeTime > 0) return null;
+    const frozen = world.freezeTime > 0;
     wraith.age += dt;
+    if (wraith.grazeCd > 0) {
+      const remaining = wraith.grazeCd - dt;
+      wraith.grazeCd = remaining > 1e-9 ? remaining : 0;
+    }
     wraith.lit = inBeam(world.beam, wraith);
     if (wraith.lit) {
-      wraith.hp -= (world.beam.focused ? 133 : 53) * dt;
+      const shatter = frozen ? 1.5 : 1;
+      wraith.hp -= (world.beam.focused ? 133 : 53) * shatter * dt;
       if (world.burnTime > 0) {
         wraith.hp -= 30 * dt;
         if (world.fxRandom() < dt * 15) scatterParticles(world, wraith, 2, 'ember', wraith.radius);
       }
       if (world.fxRandom() < dt * (world.beam.focused ? 39 : 23)) {
-        scatterParticles(world, wraith, 2, 'spark', wraith.radius * .8);
+        scatterParticles(world, wraith, 2, frozen ? 'ice' : 'spark', wraith.radius * .8);
       }
     } else {
+      awardGraze(world, wraith);
+    }
+
+    if (wraith.hp <= 0) return 'burn';
+    if (frozen) return null;
+    if (!wraith.lit) {
       const heading = bearing(wraith, lighthouse) + Math.sin(wraith.age * 3 + wraith.phase) * .31;
       wraith.x += Math.cos(heading) * wraith.speed * dt;
       wraith.y += Math.sin(heading) * wraith.speed * dt;
     }
 
-    if (wraith.hp <= 0) return 'burn';
     if (wraith.kind === 'boss') {
+      advanceBossPhase(world, wraith);
       wraith.spawn -= dt;
       if (wraith.spawn <= 0) {
-        wraith.spawn = 4.7;
+        wraith.spawn = wraith.spawnEvery;
         const side = Math.sin(wraith.age * 3) > 0 ? 1 : -1;
         summonWraith(world, wraith.x + side * 68, wraith.y + 38);
         summonWraith(world, wraith.x - side * 66, wraith.y + 18, 'swift');
@@ -102,7 +138,7 @@
   function dropEmbers(world, source, value) {
     world.embers.push({
       x: source.x, y: source.y, origin: { x: source.x, y: source.y },
-      value, life: .58, boss: source.kind === 'boss'
+      value, life: .58, boss: source.kind === 'boss', elite: source.kind === 'elite'
     });
   }
 

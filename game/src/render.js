@@ -206,6 +206,11 @@
         Math.sin(world.time * 26) > 0 ? '#9cf8df' : '#537e84');
     }
 
+    if (world.burnTime > 0 && !world.ended) {
+      ctx.lineWidth = 4;
+      oval(ctx, 0, 0, 62, 62, 'rgba(255,139,57,.09)', '#ffa348');
+    }
+
     oval(ctx, 0, 48, 47, 16, 'rgba(1,11,17,.52)');
     polygon(ctx, [[-42, 46], [-31, 35], [29, 35], [43, 46], [37, 58], [-38, 58]],
       '#273942', '#526769', 1.5);
@@ -283,17 +288,19 @@
   function drawWraith(ctx, wraith, closest, world) {
     const swift = wraith.kind === 'swift';
     const boss = wraith.kind === 'boss';
+    const elite = wraith.kind === 'elite';
     const size = wraith.radius;
     const frozen = world.freezeTime > 0;
-    const neon = frozen ? '#d2faff' : closest ? '#ff8490' : boss ? '#fb82ad' : swift ? '#e87eb2' : '#bb6b92';
+    const neon = elite ? '#ffd573' : frozen ? '#d2faff' : closest ? '#ff8490' :
+      boss ? '#fb82ad' : swift ? '#e87eb2' : '#bb6b92';
     const facing = bearing(wraith, lighthouse);
     const sway = Math.sin((frozen ? wraith.age : world.time) * 5 + wraith.phase);
     ctx.save();
     ctx.translate(wraith.x, wraith.y);
     const mist = ctx.createRadialGradient(0, 0, 4, 0, 0, size * 2.7);
-    mist.addColorStop(0, frozen ? 'rgba(104,210,250,.50)' :
+    mist.addColorStop(0, elite ? 'rgba(255,197,80,.48)' : frozen ? 'rgba(104,210,250,.50)' :
       closest || boss ? 'rgba(235,73,117,.38)' : 'rgba(181,74,140,.28)');
-    mist.addColorStop(1, 'rgba(196,63,124,0)');
+    mist.addColorStop(1, elite ? 'rgba(255,197,80,0)' : 'rgba(196,63,124,0)');
     oval(ctx, 0, 0, size * 2.7, size * 2.7, mist);
     ctx.save();
     ctx.rotate(facing);
@@ -308,13 +315,14 @@
     ctx.quadraticCurveTo(-19, 12, -29, 15 + sway * 4);
     ctx.bezierCurveTo(-15, 18, -6, 12, 3, 16);
     ctx.bezierCurveTo(12, 18, 21, 7, 19, 0);
-    ctx.fillStyle = frozen ? '#659fc1' : wraith.lit ? '#5f2b46' : '#28192e';
+    ctx.fillStyle = wraith.lit && elite ? '#a66a24' : frozen ? '#659fc1' :
+      wraith.lit ? '#5f2b46' : '#28192e';
     ctx.fill();
-    ctx.strokeStyle = !frozen && wraith.lit ? '#ffcd98' : neon;
+    ctx.strokeStyle = !elite && !frozen && wraith.lit ? '#ffcd98' : neon;
     ctx.lineWidth = closest ? 2.1 : 1.45;
     ctx.stroke();
 
-    const eyes = frozen ? '#e9ffff' : '#ff9aab';
+    const eyes = frozen ? '#e9ffff' : elite ? '#fff1b1' : '#ff9aab';
     polygon(ctx, [[14, -9], [8, -3], [4, -4], [5, -11]], eyes);
     polygon(ctx, [[14, 9], [8, 3], [4, 4], [5, 11]], eyes);
     if (boss) {
@@ -333,10 +341,12 @@
     const barW = boss ? 94 : size * 2.1;
     ctx.fillStyle = '#1e1724';
     ctx.fillRect(-barW / 2 - 2, -size - 15, barW + 4, 8);
-    ctx.fillStyle = !frozen && wraith.lit ? '#ffbb75' : neon;
+    ctx.fillStyle = !elite && !frozen && wraith.lit ? '#ffbb75' : neon;
     ctx.fillRect(-barW / 2, -size - 13, barW * Math.max(0, wraith.hp / wraith.maxHp), 4);
-    if (closest && !boss) {
-      ctx.fillStyle = '#ff8490';
+    if (elite) {
+      const markerY = -size - 24;
+      polygon(ctx, [[0, markerY - 7], [7, markerY], [0, markerY + 7], [-7, markerY]], neon, '#412711', 2);
+    } else if (closest && !boss) {
       polygon(ctx, [[-4, -size - 23], [4, -size - 23], [0, -size - 18]], '#ff8490');
     }
     ctx.restore();
