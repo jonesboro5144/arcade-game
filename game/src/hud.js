@@ -1,9 +1,10 @@
 'use strict';
 
 (() => {
-  const { colors, lighthouse, nearbyThreats } = LIGHTKEEPER;
+  const { colors, lighthouse, nearbyThreats, turn } = LIGHTKEEPER;
   const mono = '"DejaVu Sans Mono", Consolas, monospace';
   const display = '"Arial Black", "DejaVu Sans", system-ui, sans-serif';
+  const skillBoxes = [['fleet', 'Z FLEET', colors.amber], ['frost', 'X FROST', '#a7eaff'], ['burn', 'C BURN', '#ffb574']];
 
   function writeText(ctx, value, x, y, options = {}) {
     ctx.save();
@@ -100,7 +101,60 @@
     }
   }
 
-  function drawHud(ctx, world, muted) {
+  function drawSkillBar(ctx, world) {
+    writeText(ctx, 'CHG', 920, 703, { size: 12, color: colors.muted });
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(950 + 18 * i, 699, 5, 0, turn);
+      ctx.strokeStyle = colors.amber;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      if (i < world.charges) {
+        ctx.fillStyle = colors.amber;
+        ctx.fill();
+      }
+    }
+    skillBoxes.forEach(([key, label, color], i) => {
+      const x = 1004 + i * 74;
+      const { cd, max } = world.skills[key];
+      ctx.save();
+      if (world.charges === 0) ctx.globalAlpha = .55;
+      cutPanel(ctx, x, 682, 64, 34, 0, '#284043', color);
+      if (cd > 0) {
+        ctx.fillStyle = '#0b1d24';
+        ctx.fillRect(x + 1, 683, 62 * cd / max, 32);
+        writeText(ctx, Math.ceil(cd) + 's', x + 32, 711, { size: 12, align: 'center', color: colors.muted });
+      }
+      writeText(ctx, label, x + 32, cd > 0 ? 696 : 704, { size: 12, align: 'center', color });
+      ctx.restore();
+    });
+  }
+
+  function drawBuffStatus(ctx, world) {
+    const status = [];
+    if (world.burnTime > 0) status.push(['BURN ' + world.burnTime.toFixed(1) + 's', colors.amber]);
+    if (world.freezeTime > 0) status.push(['FREEZE ' + world.freezeTime.toFixed(1) + 's', '#a7eaff']);
+    if (world.escorts.length) {
+      const seconds = Math.ceil(Math.max(...world.escorts.map(boat => boat.life)));
+      status.push(['ESCORT x' + world.escorts.length + ' - ' + seconds + 's', colors.foam]);
+    }
+    if (!status.length) return;
+    ctx.save();
+    ctx.font = '700 15px ' + mono;
+    const divider = '  -  ';
+    let x = 640 - ctx.measureText(status.map(([label]) => label).join(divider)).width / 2;
+    status.forEach(([label, color], i) => {
+      if (i > 0) {
+        writeText(ctx, divider, x, 703, { size: 15, color: colors.muted });
+        x += ctx.measureText(divider).width;
+      }
+      writeText(ctx, label, x, 703, { size: 15, color });
+      x += ctx.measureText(label).width;
+    });
+    ctx.restore();
+  }
+
+  function drawHud(ctx, world) {
     const threats = nearbyThreats(world);
     ctx.fillStyle = '#08191f';
     ctx.fillRect(0, 0, 1280, 143);
@@ -133,9 +187,9 @@
     drawQuotaMeter(ctx, world);
     drawHeatMeter(ctx, world);
     writeText(ctx, 'AIM  MOUSE / ← →', 36, 703, { size: 15, color: colors.muted });
-    writeText(ctx, 'FOCUS  HOLD LMB / SPACE', 385, 703, { size: 15, color: colors.cream });
-    writeText(ctx, 'P  PAUSE     M  ' + (muted ? 'UNMUTE' : 'MUTE') + '     R  RESTART', 1244, 703,
-      { size: 15, color: colors.muted, align: 'right' });
+    writeText(ctx, 'FOCUS  HOLD LMB / SPACE', 218, 703, { size: 15, color: colors.cream });
+    drawBuffStatus(ctx, world);
+    drawSkillBar(ctx, world);
   }
 
   function drawFloaters(ctx, world) {
@@ -157,24 +211,26 @@
 
   function drawAlerts(ctx, world) {
     const notice = world.notice;
-    if (world.boss && (!notice || notice.kind === 'wave' || notice.life <= 0 || notice.title === 'FOG MOTHER')) {
+    const y = 612;
+    let noticeX = lighthouse.x;
+    if (world.boss && (!notice || notice.kind !== 'danger' || notice.life <= 0 || notice.title === 'FOG MOTHER')) {
       const boss = world.boss;
       const x = 470;
-      const y = 604;
       cutPanel(ctx, x, y, 340, 52, 10, '#201929', '#925067');
       writeText(ctx, '⚠  FOG MOTHER', 640, y + 23, { size: 19, color: colors.coral, align: 'center', track: 2 });
       ctx.fillStyle = '#472538';
       ctx.fillRect(x + 18, y + 33, 304, 7);
       ctx.fillStyle = '#ff6e8e';
       ctx.fillRect(x + 18, y + 33, 304 * boss.hp / boss.maxHp, 7);
-      return;
+      if (notice?.kind !== 'skill') return;
+      noticeX = 1030;
     }
 
     if (!notice || notice.life <= 0) return;
     const color = notice.kind === 'danger' ? colors.coral : colors.amber;
-    cutPanel(ctx, lighthouse.x - 176, 604, 352, 52, 10, '#0a1920', color);
-    writeText(ctx, notice.title, lighthouse.x, 626, { size: 19, color, align: 'center', track: 2 });
-    writeText(ctx, notice.detail, lighthouse.x, 646, { size: 13, align: 'center', color: colors.muted });
+    cutPanel(ctx, noticeX - 176, y, 352, 52, 10, '#0a1920', color);
+    writeText(ctx, notice.title, noticeX, y + 22, { size: 19, color, align: 'center', track: 2 });
+    writeText(ctx, notice.detail, noticeX, y + 42, { size: 13, align: 'center', color: colors.muted });
   }
 
   function drawTitle(ctx, best) {
@@ -201,11 +257,12 @@
     writeText(ctx, 'P / M', 200, 483, { size: 17 });
     writeText(ctx, 'RESTART', 66, 513, { size: 15, color: colors.foam, track: 1 });
     writeText(ctx, 'R', 200, 513, { size: 17 });
-    writeText(ctx, 'Focus burns faster. Release to cool.', 66, 541, { size: 14, color: colors.muted });
-    writeText(ctx, 'Longer drifts earn up to ×2 on rescue.', 66, 561, { size: 14, color: colors.muted });
-    cutPanel(ctx, 66, 580, 437, 52, 10, colors.amber);
-    writeText(ctx, 'ENTER / CLICK TO PLAY', 285, 613, { size: 19, align: 'center', color: '#102127', track: 1 });
-    writeText(ctx, 'HIGH SCORE  ' + String(best).padStart(6, '0'), 66, 669, { size: 16, color: colors.muted, track: 2 });
+    writeText(ctx, 'Focus burns faster. Release to cool.', 66, 538, { size: 14, color: colors.muted });
+    writeText(ctx, 'Supply ships grant BURN, FREEZE or escorts.', 66, 558, { size: 14, color: colors.muted });
+    writeText(ctx, 'Rescue ships to charge skills: Z fleet - X frost - C burn.', 66, 578, { size: 14, color: colors.muted });
+    cutPanel(ctx, 66, 592, 437, 48, 10, colors.amber);
+    writeText(ctx, 'ENTER / CLICK TO PLAY', 285, 622, { size: 19, align: 'center', color: '#102127', track: 1 });
+    writeText(ctx, 'HIGH SCORE  ' + String(best).padStart(6, '0'), 66, 672, { size: 16, color: colors.muted, track: 2 });
   }
 
   function drawGameOver(ctx, world, best) {
@@ -223,10 +280,11 @@
     const stats = [
       ['WAVE REACHED', String(world.wave).padStart(2, '0')],
       ['SHIPS SAVED', String(world.rescued).padStart(2, '0')],
-      ['WRAITHS BURNED', String(world.burned).padStart(2, '0')]
+      ['WRAITHS BURNED', String(world.burned).padStart(2, '0')],
+      ['SKILLS USED', String(world.skillsUsed).padStart(2, '0')]
     ];
     stats.forEach(([label, value], i) => {
-      const x = 447 + i * 193;
+      const x = 400 + i * 127;
       writeText(ctx, value, x, 499, { size: 36, align: 'center' });
       writeText(ctx, label, x, 526, { size: 14, align: 'center', color: colors.muted });
     });

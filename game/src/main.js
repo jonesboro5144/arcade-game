@@ -53,6 +53,13 @@
     if (!shot && commands.has('KeyP') && (mode === 'play' || mode === 'pause')) {
       mode = mode === 'play' ? 'pause' : 'play';
     }
+    if (!shot && mode === 'play' && commands.size) {
+      const firstNewEvent = world.events.length;
+      for (const code of commands) {
+        if (code === 'KeyZ' || code === 'KeyX' || code === 'KeyC') LIGHTKEEPER.trySkill(world, code);
+      }
+      for (const event of world.events.splice(firstNewEvent)) sound.play(event);
+    }
   }
 
   function advanceGame(elapsed) {

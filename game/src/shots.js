@@ -2,9 +2,20 @@
 
 (() => {
   const {
-    lighthouse, harbor, createWorld, stepWorld, bearing, angleDelta, distance, step
+    lighthouse, harbor, createWorld, stepWorld, bearing, angleDelta, distance, inBeam, step
   } = LIGHTKEEPER;
   const stages = new Set(['cover', 'title', 'boss', 'end']);
+
+  function chooseAutopilotSkill(world) {
+    if (world.charges === 0) return null;
+    const { fleet, frost, burn } = world.skills;
+    const wraiths = world.wraiths;
+    if (frost.cd === 0 && wraiths.some(wraith => distance(lighthouse, wraith) < 150)) return 'KeyX';
+    if (fleet.cd === 0 && wraiths.filter(wraith =>
+      inBeam(world.beam, wraith) || distance(lighthouse, wraith) < 260).length >= 3) return 'KeyZ';
+    if (burn.cd === 0 && (world.boss?.lit || wraiths.filter(wraith => wraith.lit).length >= 2)) return 'KeyC';
+    return null;
+  }
 
   function aimAutopilot(world, allowFocus) {
     const threats = world.wraiths.map(wraith => ({
@@ -16,7 +27,7 @@
     const fleet = world.ships.map(ship => ({
       angle: bearing(lighthouse, ship),
       value: (ship.helm < .45 ? 3.0 : ship.helm < 1.5 ? 1.6 : .48) *
-        (ship.speed < 54 ? 1.45 : 1)
+        (ship.speed < 54 ? 1.45 : 1) * (ship.kind === 'ship' ? 1 : 2)
     }));
     const targets = [...threats, ...fleet];
     let best = { rank: -Infinity, aim: world.beam.angle, focus: false };
@@ -42,7 +53,7 @@
         }
       }
     }
-    return best;
+    return { ...best, skill: chooseAutopilotSkill(world) };
   }
 
   function visibleFleet(world) {
@@ -50,16 +61,26 @@
       distance(ship, harbor) > 63);
   }
 
+  function visibleDefenders(boats) {
+    return boats.filter(boat => boat.x > 65 && boat.x < 1215 && boat.y > 176 && boat.y < 638 &&
+      distance(boat, lighthouse) > 65).length;
+  }
+
   function coverComposition(world) {
     const burning = world.wraiths.filter(wraith => wraith.lit && wraith.x > 65 && wraith.x < 1215 &&
       wraith.y > 188 && wraith.y < 628 && distance(lighthouse, wraith) > 74);
-    const guided = visibleFleet(world).filter(ship => ship.helm > 1);
+    const ships = visibleFleet(world);
+    const guided = ships.filter(ship => ship.helm > 1);
     if (burning.length < 2 || guided.length < 2) return burning.length * 10 + Math.min(5, guided.length);
     const apart = Math.min(155, distance(burning[0], burning[1]));
     const rise = -Math.sin(world.beam.angle);
     const guidingNow = guided.filter(ship => ship.lit).length;
+    const spacing = Math.min(130, Math.max(...guided.map(ship => distance(guided[0], ship))));
+    const skillMoment = (world.fleetBoats.length > 0 ? 60 : 0) + (world.freezeTime > 0 ? 50 : 0) +
+      (world.burnTime > 0 ? 40 : 0) + world.escorts.length * 25 + (ships.some(ship => ship.kind !== 'ship') ? 30 : 0);
     return 100 + world.saved * 12 + world.lives * 12 + world.beam.heat * 10 + apart * .32 +
-      rise * 28 + guided.length * 8 + guidingNow * 18 + Math.min(24, world.particles.length);
+      rise * 28 + guided.length * 8 + guidingNow * 18 + Math.min(24, world.particles.length) + skillMoment +
+      spacing * .45 + visibleDefenders(world.escorts) * 8 + visibleDefenders(world.fleetBoats) * 12;
   }
 
   function bossComposition(world) {
@@ -67,9 +88,11 @@
     const ships = visibleFleet(world).length;
     if (world.boss.y < 215 || world.boss.age <= 3.45 || world.boss.hp < world.boss.maxHp * .3 ||
       world.wraiths.length < 4 || ships < 3) return Math.min(100, world.wraiths.length * 5 + ships * 5);
-    return 100 + world.wraiths.length * 10 + ships * 10 +
+    const skillMoment = world.burnTime > 0 || world.fleetBoats.length > 0 || world.escorts.length > 0;
+    return 100 + world.wraiths.length * 10 + ships * 10 + (skillMoment ? 40 : 0) +
       world.boss.hp / world.boss.maxHp * 25 - Math.abs(world.boss.y - 265) * .4 +
-      Math.max(0, -Math.sin(world.beam.angle)) * 16;
+      Math.max(0, -Math.sin(world.beam.angle)) * 16 + visibleDefenders(world.fleetBoats) * 15 +
+      (world.freezeTime > 0 ? 24 : 0);
   }
 
   function runAutopilot(seed, stage, stopAt = Infinity) {
@@ -79,7 +102,10 @@
     for (let frame = 1; frame <= 21600 && frame <= stopAt && !world.ended; frame++) {
       if (frame % 5 === 1) {
         // Keep the wide lantern on overlapping targets for the cover.
-        controls = aimAutopilot(world, stage !== 'cover' || world.wave !== 4);
+        // Guide the early fleets with the wide beam on the way to the boss.
+        const wideBeam = (stage === 'cover' && world.wave === 4) || (stage === 'boss' && world.wave <= 2);
+        controls = aimAutopilot(world, !wideBeam);
+        if (controls.skill) LIGHTKEEPER.trySkill(world, controls.skill);
         if (stage === 'boss' && world.wave === 5) {
           // Guide ships around the Fog Mother until her first brood arrives.
           const bossAngle = world.boss ? bearing(lighthouse, world.boss) : 0;

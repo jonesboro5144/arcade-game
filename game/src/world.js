@@ -3,7 +3,8 @@
 (() => {
   const {
     lighthouse, harbor, waves, points, seededRandom, clamp, createBeam, updateBeam, distance,
-    launchShip, summonWraith, sailShip, moveWraith, scatterParticles, dropEmbers, updateEffects
+    launchShip, summonWraith, sailShip, moveWraith, scatterParticles, dropEmbers, updateEffects,
+    spawnSupplyShip, grantSupplyBonus, trySkill, freezeAllWraiths, updateEscorts, updateFleetBoats, reefHit
   } = LIGHTKEEPER;
   const shippingLanes = [
     { x: 1190, y: 206, dx: 32, dy: 24, drift: .39 },
@@ -43,6 +44,9 @@
       score: 0, lives: 3, saved: 0, rescued: 0, burned: 0, sunk: 0, bestCombo: 0, combo: 0,
       comboTime: 0, shield: 0, shake: 0, hitStop: 0, ended: false,
       fleetClock: .28, threatClock: 2.1, lane: 0, threatLane: 0, boss: null,
+      burnTime: 0, freezeTime: 0, charges: 1,
+      skills: { fleet: { cd: 0, max: 18 }, frost: { cd: 0, max: 14 }, burn: { cd: 0, max: 16 } },
+      skillsUsed: 0, escorts: [], fleetBoats: [], supplyClock: 12, supplyKind: 0,
       notice: null
     };
     return world;
@@ -123,10 +127,16 @@
     const daring = 1 + Math.min(1, Math.floor(ship.dark * 4) / 40);
     world.saved = Math.min(world.saved + 1, world.difficulty.quota);
     world.rescued++;
+    world.charges = Math.min(3, world.charges + 1);
     awardPoints(world, points.ship * daring, { x: harbor.x + 111, y: harbor.y - 39 },
       daring > 1 ? 'DARING RESCUE ×' + daring.toFixed(1) : 'SHIP SAFE', 'rescue');
     scatterParticles(world, harbor, 18, 'foam', 10);
     world.events.push('rescue');
+    if (ship.kind !== 'ship') {
+      world.score += 150;
+      floatPoints(world, { x: harbor.x + 264, y: harbor.y - 39 }, '+150', 'SPECIAL DELIVERY', 'skill');
+      grantSupplyBonus(world, ship);
+    }
   }
 
   function resolveWraith(world, wraith, result) {
@@ -167,6 +177,9 @@
     world.waveTime += dt;
     world.shield = Math.max(0, world.shield - dt);
     world.comboTime = Math.max(0, world.comboTime - dt);
+    world.burnTime = Math.max(0, world.burnTime - dt);
+    world.freezeTime = Math.max(0, world.freezeTime - dt);
+    for (const skill of Object.values(world.skills)) skill.cd = Math.max(0, skill.cd - dt);
     if (world.notice) world.notice.life -= dt;
     if (updateBeam(world.beam, controls, dt)) {
       world.events.push('heat');
@@ -174,10 +187,16 @@
     }
 
     world.fleetClock -= dt;
+    world.supplyClock = Math.max(0, world.supplyClock - dt);
     world.threatClock -= dt;
-    if (world.fleetClock <= 0 && world.ships.length < 11) {
+    const specialOnWater = world.ships.some(ship => ship.kind !== 'ship');
+    if (world.fleetClock <= 0 && world.ships.length - Number(specialOnWater) < 11) {
       world.fleetClock = world.wave === 1 ? 4.15 : 3.65;
       sendFleet(world);
+    }
+    if (world.supplyClock === 0 && !specialOnWater) {
+      spawnSupplyShip(world);
+      world.supplyClock = world.wave >= 5 ? 12 : 15;
     }
     if (world.threatClock <= 0) {
       world.threatClock += world.difficulty.wraithEvery;
@@ -190,11 +209,14 @@
       return !result;
     });
 
+    updateEscorts(world, dt);
+    updateFleetBoats(world, dt);
+
     // Keep brood spawned mid-step in the same array, with movement beginning on the next step.
     const existing = world.wraiths.length;
     for (let i = existing - 1; i >= 0; i--) {
       const wraith = world.wraiths[i];
-      const result = moveWraith(world, wraith, dt);
+      const result = wraith.hp <= 0 ? 'burn' : moveWraith(world, wraith, dt);
       if (!result) continue;
       world.wraiths.splice(i, 1);
       resolveWraith(world, wraith, result);
@@ -207,12 +229,16 @@
       awardPoints(world, ember.value, ember.origin, ember.boss ? 'FOG MOTHER BANISHED' : 'EMBER', 'burn');
       return false;
     });
-    if (world.saved >= world.difficulty.quota) raiseWave(world);
+    if (world.saved >= world.difficulty.quota) {
+      const delivery = world.notice?.kind === 'skill' && world.events.includes('powerup') ? world.notice : null;
+      raiseWave(world);
+      if (delivery) world.notice = delivery;
+    }
   }
 
   function nearbyThreats(world) {
     return world.wraiths.filter(wraith => distance(wraith, lighthouse) < 275).length;
   }
 
-  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats });
+  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats, announce });
 })();

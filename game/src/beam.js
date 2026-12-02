@@ -8,6 +8,7 @@
   }
 
   function updateBeam(beam, controls, dt) {
+    beam.aimRange = controls.aimRange;
     if (controls.rotate) beam.angle += controls.rotate * 2.9 * dt;
     else if (controls.aim != null) beam.angle += angleDelta(controls.aim, beam.angle) * Math.min(1, dt * 19);
     beam.angle = angleDelta(beam.angle, 0);

@@ -1,11 +1,11 @@
 'use strict';
 
 (() => {
-  const { lighthouse, harbor, reefs, bearing, distance, angleDelta, clamp, inBeam, turn } = LIGHTKEEPER;
+  const { lighthouse, harbor, bearing, distance, angleDelta, clamp, inBeam, turn } = LIGHTKEEPER;
 
-  function launchShip(world, x, y, drift) {
+  function launchShip(world, x, y, drift, kind = 'ship') {
     const ship = {
-      x, y, heading: bearing({ x, y }, harbor) + drift, drift,
+      x, y, heading: bearing({ x, y }, harbor) + drift, drift, kind,
       speed: 30, dark: 0, helm: 0, lit: false, age: 0, wake: [], wakeClock: 0
     };
     world.ships.push(ship);
@@ -49,15 +49,20 @@
     }
 
     if (distance(ship, harbor) < harbor.radius) return 'rescue';
-    if (reefs.some(reef => distance(ship, reef) < reef.radius * .75)) return 'sink';
+    if (LIGHTKEEPER.reefHit(ship.x, ship.y)) return 'sink';
     return null;
   }
 
   function moveWraith(world, wraith, dt) {
+    if (world.freezeTime > 0) return null;
     wraith.age += dt;
     wraith.lit = inBeam(world.beam, wraith);
     if (wraith.lit) {
       wraith.hp -= (world.beam.focused ? 133 : 53) * dt;
+      if (world.burnTime > 0) {
+        wraith.hp -= 30 * dt;
+        if (world.fxRandom() < dt * 15) scatterParticles(world, wraith, 2, 'ember', wraith.radius);
+      }
       if (world.fxRandom() < dt * (world.beam.focused ? 39 : 23)) {
         scatterParticles(world, wraith, 2, 'spark', wraith.radius * .8);
       }

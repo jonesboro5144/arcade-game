@@ -2,7 +2,7 @@
 
 (() => {
   const {
-    width, height, lighthouse, harbor, reefs, colors, turn, distance, bearing, seededRandom,
+    width, height, lighthouse, harbor, colors, turn, distance, bearing, seededRandom,
     writeText, drawHud, drawFloaters, drawAlerts, drawTitle, drawGameOver, drawPause
   } = LIGHTKEEPER;
 
@@ -108,27 +108,6 @@
       ctx.fillRect(-260, -260, 520, 520);
       ctx.restore();
     }
-  }
-
-  function drawReef(ctx, reef, time, index) {
-    const r = reef.radius;
-    ctx.save();
-    ctx.translate(reef.x, reef.y);
-    for (let i = 0; i < 3; i++) {
-      const shift = (time * 6 + i * 8) % 24;
-      ctx.lineWidth = 1.35;
-      oval(ctx, 0, 4, r + shift, r * .54 + shift * .55, null,
-        'rgba(131,208,190,' + ((1 - shift / 24) * .37) + ')');
-    }
-    ctx.scale(r / 30, r / 30);
-    if (index % 2) ctx.scale(-1, 1);
-    polygon(ctx, [[-33, 3], [-21, -13], [-10, -14], [0, -31], [17, -27], [31, -6], [32, 9], [13, 15], [-14, 14]],
-      '#0a1c24', '#3d6469', 1.4);
-    polygon(ctx, [[-33, 3], [-21, -13], [-10, -14], [0, -31], [17, -27], [11, -11], [-6, -4], [-15, 7]],
-      '#23414a');
-    polygon(ctx, [[-10, -14], [0, -31], [17, -27], [8, -23], [3, -13], [-6, -10]], '#39565c');
-    polygon(ctx, [[9, -7], [21, -14], [31, -6], [32, 9], [13, 15]], '#07151d');
-    ctx.restore();
   }
 
   function drawHarbor(ctx, world) {
@@ -277,6 +256,11 @@
     ctx.save();
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.heading);
+    if (ship.kind !== 'ship') {
+      LIGHTKEEPER.drawSupplyShip(ctx, ship.kind);
+      ctx.restore();
+      return;
+    }
     if (ship.lit) {
       ctx.shadowColor = '#fac66f';
       ctx.shadowBlur = 13;
@@ -296,17 +280,19 @@
     ctx.restore();
   }
 
-  function drawWraith(ctx, wraith, closest, time) {
+  function drawWraith(ctx, wraith, closest, world) {
     const swift = wraith.kind === 'swift';
     const boss = wraith.kind === 'boss';
     const size = wraith.radius;
-    const neon = closest ? '#ff8490' : boss ? '#fb82ad' : swift ? '#e87eb2' : '#bb6b92';
+    const frozen = world.freezeTime > 0;
+    const neon = frozen ? '#d2faff' : closest ? '#ff8490' : boss ? '#fb82ad' : swift ? '#e87eb2' : '#bb6b92';
     const facing = bearing(wraith, lighthouse);
-    const sway = Math.sin(time * 5 + wraith.phase);
+    const sway = Math.sin((frozen ? wraith.age : world.time) * 5 + wraith.phase);
     ctx.save();
     ctx.translate(wraith.x, wraith.y);
     const mist = ctx.createRadialGradient(0, 0, 4, 0, 0, size * 2.7);
-    mist.addColorStop(0, closest || boss ? 'rgba(235,73,117,.38)' : 'rgba(181,74,140,.28)');
+    mist.addColorStop(0, frozen ? 'rgba(104,210,250,.50)' :
+      closest || boss ? 'rgba(235,73,117,.38)' : 'rgba(181,74,140,.28)');
     mist.addColorStop(1, 'rgba(196,63,124,0)');
     oval(ctx, 0, 0, size * 2.7, size * 2.7, mist);
     ctx.save();
@@ -322,25 +308,32 @@
     ctx.quadraticCurveTo(-19, 12, -29, 15 + sway * 4);
     ctx.bezierCurveTo(-15, 18, -6, 12, 3, 16);
     ctx.bezierCurveTo(12, 18, 21, 7, 19, 0);
-    ctx.fillStyle = wraith.lit ? '#5f2b46' : '#28192e';
+    ctx.fillStyle = frozen ? '#659fc1' : wraith.lit ? '#5f2b46' : '#28192e';
     ctx.fill();
-    ctx.strokeStyle = wraith.lit ? '#ffcd98' : neon;
+    ctx.strokeStyle = !frozen && wraith.lit ? '#ffcd98' : neon;
     ctx.lineWidth = closest ? 2.1 : 1.45;
     ctx.stroke();
 
-    polygon(ctx, [[14, -9], [8, -3], [4, -4], [5, -11]], '#ff9aab');
-    polygon(ctx, [[14, 9], [8, 3], [4, 4], [5, 11]], '#ff9aab');
+    const eyes = frozen ? '#e9ffff' : '#ff9aab';
+    polygon(ctx, [[14, -9], [8, -3], [4, -4], [5, -11]], eyes);
+    polygon(ctx, [[14, 9], [8, 3], [4, 4], [5, 11]], eyes);
     if (boss) {
-      polygon(ctx, [[-4, -15], [-19, -30], [1, -22], [12, -16], [0, -18]], '#953e68', '#ffa0bf');
-      polygon(ctx, [[-4, 15], [-19, 30], [1, 22], [12, 16], [0, 18]], '#953e68', '#ffa0bf');
-      polygon(ctx, [[12, 0], [4, -3], [-2, 0], [4, 3]], '#ffc3b9');
+      const fins = frozen ? '#497f9f' : '#953e68';
+      polygon(ctx, [[-4, -15], [-19, -30], [1, -22], [12, -16], [0, -18]], fins, eyes);
+      polygon(ctx, [[-4, 15], [-19, 30], [1, 22], [12, 16], [0, 18]], fins, eyes);
+      polygon(ctx, [[12, 0], [4, -3], [-2, 0], [4, 3]], frozen ? eyes : '#ffc3b9');
+    }
+    if (frozen) {
+      for (const [x, y] of [[-16, -11], [-13, 9], [1, -1]]) {
+        polygon(ctx, [[x, y - 7], [x + 3, y], [x, y + 5], [x - 3, y]], '#d7fbff', '#78d1f4');
+      }
     }
     ctx.restore();
 
     const barW = boss ? 94 : size * 2.1;
     ctx.fillStyle = '#1e1724';
     ctx.fillRect(-barW / 2 - 2, -size - 15, barW + 4, 8);
-    ctx.fillStyle = wraith.lit ? '#ffbb75' : neon;
+    ctx.fillStyle = !frozen && wraith.lit ? '#ffbb75' : neon;
     ctx.fillRect(-barW / 2, -size - 13, barW * Math.max(0, wraith.hp / wraith.maxHp), 4);
     if (closest && !boss) {
       ctx.fillStyle = '#ff8490';
@@ -349,10 +342,12 @@
     ctx.restore();
   }
 
+  const particleColors = { spark: '#ffcf77', foam: '#9cf7d4', impact: '#ff8090', ember: '#ff8e39', ice: '#b9f5ff' };
+
   function drawEffects(ctx, world) {
     for (const particle of world.particles) {
       ctx.globalAlpha = particle.life / particle.maxLife;
-      ctx.fillStyle = particle.kind === 'spark' ? '#ffcf77' : particle.kind === 'foam' ? '#9cf7d4' : '#ff8090';
+      ctx.fillStyle = particleColors[particle.kind];
       ctx.fillRect(particle.x, particle.y, particle.size * 1.55, particle.size);
     }
     ctx.globalAlpha = 1;
@@ -383,15 +378,16 @@
         ctx.translate(Math.sin(world.shake * 101) * world.shake * 23, Math.cos(world.shake * 139) * world.shake * 17);
       }
       drawFog(ctx, world);
-      reefs.forEach((reef, index) => drawReef(ctx, reef, world.time, index));
+      LIGHTKEEPER.drawReefs(ctx, world.time);
       drawHarbor(ctx, world);
       if (!world.ended) drawLighthouseBeam(ctx, world.beam, world.time);
       for (const ship of world.ships) drawShip(ctx, ship);
+      LIGHTKEEPER.drawDefenders(ctx, world);
       let closest;
       for (const wraith of world.wraiths) {
         if (!closest || distance(wraith, lighthouse) < distance(closest, lighthouse)) closest = wraith;
       }
-      for (const wraith of world.wraiths) drawWraith(ctx, wraith, wraith === closest, world.time);
+      for (const wraith of world.wraiths) drawWraith(ctx, wraith, wraith === closest, world);
       drawTower(ctx, world);
       drawEffects(ctx, world);
       if (world.rain) drawRain(ctx, world.time);
@@ -399,7 +395,7 @@
     }
 
     function drawFrame(frame) {
-      const { world, mode, best, muted } = frame;
+      const { world, mode, best } = frame;
       if (mode === 'title') {
         ctx.drawImage(sea, 0, 0);
         ctx.save();
@@ -420,7 +416,7 @@
         drawAlerts(ctx, world);
       }
       ctx.restore();
-      drawHud(ctx, world, muted);
+      drawHud(ctx, world);
       if (mode === 'end') drawGameOver(ctx, world, best);
       if (mode === 'pause') drawPause(ctx);
     }
@@ -428,5 +424,5 @@
     return drawFrame;
   }
 
-  LIGHTKEEPER.createRenderer = createRenderer;
+  Object.assign(LIGHTKEEPER, { createRenderer, oval, polygon, segment });
 })();
