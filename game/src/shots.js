@@ -154,6 +154,7 @@
     if (world.boss.y < 215 || world.boss.age <= 3.45 || world.boss.hp < world.boss.maxHp * .3 ||
       world.wraiths.length < 4 || ships < 3) {
       return phaseRank + eliteRank + swiftRank + blinkRank + lightningRank + mineRank + rippleRank + salvageRank +
+        (world.bossIntro && world.bossIntro.life > 0 ? 25 : 0) +
         Math.min(100, world.wraiths.length * 5 + ships * 5);
     }
     const skillMoment = world.burnTime > 0 || world.fleetBoats.length > 0 || world.escorts.length > 0;

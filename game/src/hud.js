@@ -265,20 +265,22 @@
     const phaseNotice = notice?.title.startsWith('FOG MOTHER — PHASE ');
     let noticeX = lighthouse.x;
     if (world.boss && (!notice || notice.kind !== 'danger' || notice.life <= 0 ||
-      notice.title === 'FOG MOTHER' || phaseNotice)) {
+      notice.title === world.boss.bossName || phaseNotice)) {
       const boss = world.boss;
       const x = 470;
       cutPanel(ctx, x, y, 340, 52, 10, '#201929', '#925067');
-      writeText(ctx, '⚠  FOG MOTHER', x + 18, y + 23, { size: 19, color: colors.coral, track: 2 });
-      const phaseLabel = ['I', 'II', 'III'][boss.bossPhase - 1];
-      writeText(ctx, 'PHASE ' + phaseLabel, x + 322, y + 23, { size: 13, color: colors.cream, align: 'right' });
+      writeText(ctx, '⚠  ' + boss.bossName, x + 18, y + 23, { size: 19, color: boss.bossColor, track: 2 });
+      const label = boss.bossId === 0 ? 'PHASE ' + ['I', 'II', 'III'][boss.bossPhase - 1] : boss.traitLabel;
+      writeText(ctx, label, x + 322, y + 23, { size: 13, color: colors.cream, align: 'right' });
       ctx.fillStyle = '#472538';
       ctx.fillRect(x + 18, y + 33, 304, 7);
-      ctx.fillStyle = '#ff6e8e';
+      ctx.fillStyle = boss.bossColor;
       ctx.fillRect(x + 18, y + 33, 304 * boss.hp / boss.maxHp, 7);
-      ctx.fillStyle = '#201929';
-      for (const threshold of [1 / 3, 2 / 3]) {
-        ctx.fillRect(x + 18 + 304 * threshold - 1, y + 32, 2, 9);
+      if (boss.bossId === 0) {
+        ctx.fillStyle = '#201929';
+        for (const threshold of [1 / 3, 2 / 3]) {
+          ctx.fillRect(x + 18 + 304 * threshold - 1, y + 32, 2, 9);
+        }
       }
       if (notice?.kind !== 'skill' && !phaseNotice) return;
       noticeX = 1030;
@@ -327,7 +329,7 @@
     writeText(ctx, 'Beat the Fog Mother to wake the ripple rings — they slow and drain wraiths.', 66, 538, { size: 14, color: colors.muted });
     writeText(ctx, 'Supply ships grant BURN, FREEZE or escorts.', 66, 558, { size: 14, color: colors.muted });
     writeText(ctx, 'Rescue ships to charge skills · every 10 rescues the tower levels up.', 66, 578, { size: 14, color: colors.muted });
-    writeText(ctx, 'FOG MOTHER AT WAVE 5 · 3 PHASES · ELITES PAY ×3 · COMBO ×8 · SWIFT 40 PTS · BLINK 50 PTS · FROST STOPS BLINK', 66, 598,
+    writeText(ctx, '10 BOSSES EVERY 5 WAVES · BOSS KILL CLEARS THE SCREEN · ELITES ×3 · COMBO ×8 · SWIFT 40 · BLINK 50 · FROST STOPS BLINK', 66, 598,
       { size: 14, color: colors.muted });
     cutPanel(ctx, 66, 610, 437, 48, 10, colors.amber);
     writeText(ctx, 'ENTER / CLICK TO PLAY', 285, 640, { size: 19, align: 'center', color: '#102127', track: 1 });

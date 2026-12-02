@@ -47,6 +47,7 @@
       upPoints: 0, upgrades: { power: 0, range: 0, rate: 0 },
       comboTime: 0, shield: 0, shake: 0, hitStop: 0, ended: false,
       fleetClock: .28, threatClock: 2.1, lane: 0, threatLane: 0, boss: null,
+      bossIntro: null, bossFlash: 0, ringBreakTime: 0, clearFlash: 0,
       burnTime: 0, freezeTime: 0, charges: 1,
       skills: { fleet: { cd: 0, max: 18 }, frost: { cd: 0, max: 14 }, burn: { cd: 0, max: 16 } },
       mines: [], mineBursts: [], mineCd: 0,
@@ -108,6 +109,11 @@
     return true;
   }
 
+  function summonBoss(world, wave) {
+    const index = (wave / 5 - 1) % 10;
+    return summonWraith(world, 710, 187, 'boss', index);
+  }
+
   function raiseWave(world) {
     world.wave++;
     world.upPoints++;
@@ -117,9 +123,13 @@
     world.rain = world.wave >= 4;
     world.fleetClock = .35;
     world.threatClock = .8;
-    if (world.wave >= 5 && !world.boss) {
-      world.boss = summonWraith(world, 710, 187, 'boss');
-      announce(world, 'FOG MOTHER', 'Keep her brood off the lantern', 'danger', 11);
+    if (world.wave % 5 === 0 && !world.boss) {
+      world.boss = summonBoss(world, world.wave);
+      world.bossIntro = {
+        name: world.boss.bossName, color: world.boss.bossColor, trait: world.boss.traitLabel,
+        index: world.boss.bossId, life: 2.6, duration: 2.6
+      };
+      world.bossFlash = .8;
       world.events.push('boss');
       return;
     }
@@ -166,8 +176,20 @@
         wraith.kind === 'swift' ? points.swift : world.beam.focused ? points.focusedWraith : points.wraith;
       dropEmbers(world, wraith, value);
       scatterParticles(world, wraith, wraith.kind === 'boss' ? 70 : 26, 'spark', wraith.radius * .95);
-      if (wraith.kind === 'boss') world.shake = Math.max(world.shake, .6);
-      if (wraith.kind === 'boss' && !world.rippleUnlocked) {
+      if (wraith.kind === 'boss') {
+        world.shake = Math.max(world.shake, .6);
+        // Boss kill reward: the screen clears once — every other wraith burns.
+        let cleared = 0;
+        for (const other of world.wraiths) {
+          if (other !== wraith && other.kind !== 'boss') { other.hp = 0; cleared++; }
+        }
+        if (cleared > 0) {
+          world.clearFlash = .6;
+          awardPoints(world, 25 * cleared, wraith, 'SCREEN CLEAR ×' + cleared, 'burn');
+          world.events.push('clear');
+        }
+      }
+      if (wraith.kind === 'boss' && wraith.bossId === 0 && !world.rippleUnlocked) {
         world.rippleUnlocked = true;
         world.events.push('ripple');
         announce(world, 'RIPPLE RINGS', 'The rings wake — wraiths near the tower slow and drain', 'wave', 3);
@@ -184,7 +206,7 @@
     world.shake = .39;
     world.hitStop = .115;
     world.events.push('hit');
-    announce(world, 'LANTERN LOST', wraith.kind === 'boss' ? 'The Fog Mother reached the tower' : 'A wraith reached the tower', 'danger', 2.2);
+    announce(world, 'LANTERN LOST', wraith.kind === 'boss' ? wraith.bossName + ' reached the tower' : 'A wraith reached the tower', 'danger', 2.2);
     if (world.lives === 0) {
       world.ended = true;
       world.events.push('end');
@@ -231,6 +253,10 @@
     world.freezeTime = Math.max(0, world.freezeTime - dt);
     for (const skill of Object.values(world.skills)) skill.cd = Math.max(0, skill.cd - dt);
     if (world.notice) world.notice.life -= dt;
+    if (world.bossIntro) world.bossIntro.life -= dt;
+    world.bossFlash = Math.max(0, world.bossFlash - dt);
+    world.clearFlash = Math.max(0, world.clearFlash - dt);
+    world.ringBreakTime = Math.max(0, world.ringBreakTime - dt);
     if (updateBeam(world.beam, controls, dt, world.upgrades.rate)) {
       world.events.push('heat');
       announce(world, 'BEAM OFFLINE', 'Lantern cooling', 'danger', 3);
@@ -293,5 +319,5 @@
     return world.wraiths.filter(wraith => distance(wraith, lighthouse) < 275).length;
   }
 
-  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats, announce, awardPoints, floatPoints, buyUpgrade, sendWraiths });
+  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats, announce, awardPoints, floatPoints, buyUpgrade, sendWraiths, summonBoss });
 })();

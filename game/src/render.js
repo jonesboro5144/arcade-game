@@ -204,16 +204,17 @@
 
   function drawRings(ctx, world) {
     if (!world.rippleUnlocked) return;
+    const broken = world.ringBreakTime > 0;
     const { x, y } = lighthouse;
     ctx.save();
     ctx.lineWidth = 2;
     for (let i = 0; i < 3; i++) {
       const radius = 100 + (world.time * 36 + i * 120) % 360;
-      oval(ctx, x, y, radius, radius, null, 'rgba(255,214,130,.34)');
+      oval(ctx, x, y, radius, radius, null, broken ? 'rgba(255,110,142,.30)' : 'rgba(255,214,130,.34)');
     }
     ctx.setLineDash([6, 8]);
     const boundary = LIGHTKEEPER.weakenRadius(world);
-    oval(ctx, x, y, boundary, boundary, null, 'rgba(255,214,130,.28)');
+    oval(ctx, x, y, boundary, boundary, null, broken ? 'rgba(255,110,142,.28)' : 'rgba(255,214,130,.28)');
     ctx.restore();
   }
 
@@ -330,11 +331,15 @@
     const size = wraith.radius;
     const frozen = world.freezeTime > 0;
     const neon = elite ? '#ffd573' : blink ? '#7dffb0' : frozen ? '#d2faff' : closest ? '#ff8490' :
-      boss ? '#fb82ad' : swift ? '#e87eb2' : '#bb6b92';
+      boss ? wraith.bossColor : swift ? '#e87eb2' : '#bb6b92';
     const facing = bearing(wraith, lighthouse);
     const sway = Math.sin((frozen ? wraith.age : world.time) * 5 + wraith.phase);
     ctx.save();
     ctx.translate(wraith.x, wraith.y);
+    if (boss && wraith.entrance > 0) {
+      const scale = 1 - .5 * (wraith.entrance / 1.2);
+      ctx.scale(scale, scale);
+    }
     const mist = ctx.createRadialGradient(0, 0, 4, 0, 0, size * 2.7);
     mist.addColorStop(0, elite ? 'rgba(255,197,80,.48)' : blink ? 'rgba(110,255,170,.42)' :
       frozen ? 'rgba(104,210,250,.50)' :
@@ -386,8 +391,18 @@
     const barW = boss ? 94 : size * 2.1;
     ctx.fillStyle = '#1e1724';
     ctx.fillRect(-barW / 2 - 2, -size - 15, barW + 4, 8);
-    ctx.fillStyle = !elite && !frozen && wraith.lit ? '#ffbb75' : neon;
+    ctx.fillStyle = boss ? neon : (!elite && !frozen && wraith.lit ? '#ffbb75' : neon);
     ctx.fillRect(-barW / 2, -size - 13, barW * Math.max(0, wraith.hp / wraith.maxHp), 4);
+    if (boss) {
+      // Consistent boss marker: red crown chevron above a boss-colour HP bar.
+      const crownY = -size - 27;
+      polygon(ctx, [[-11, crownY + 7], [-11, crownY - 3], [-5, crownY + 2], [0, crownY - 5],
+        [5, crownY + 2], [11, crownY - 3], [11, crownY + 7], [0, crownY + 10]], '#ff3b30', '#7a0d0d', 1.5);
+      if (wraith.trait === 'shielded' && wraith.shield > 0) {
+        ctx.lineWidth = 2;
+        oval(ctx, 0, 0, size + 9, size + 9, null, 'rgba(255,213,115,.85)');
+      }
+    }
     if (elite) {
       const markerY = -size - 24;
       polygon(ctx, [[0, markerY - 7], [7, markerY], [0, markerY + 7], [-7, markerY]], neon, '#412711', 2);
@@ -504,6 +519,37 @@
       if (world.rain) drawRain(ctx, world.time);
       ctx.restore();
       if (world.lightning > 0) drawLightning(ctx, world);
+      if (world.boss && world.bossIntro && world.bossIntro.life > 0) {
+        const glow = ctx.createRadialGradient(world.boss.x, world.boss.y, 10, world.boss.x, world.boss.y, 170);
+        glow.addColorStop(0, 'rgba(255,80,80,.30)');
+        glow.addColorStop(1, 'rgba(255,80,80,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(world.boss.x - 170, world.boss.y - 170, 340, 340);
+      }
+      if (world.bossIntro && world.bossIntro.life > 0) {
+        const intro = world.bossIntro;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, intro.life * 2);
+        ctx.fillStyle = 'rgba(6,12,18,.74)';
+        ctx.fillRect(0, 296, width, 118);
+        ctx.fillStyle = '#ff3b30';
+        ctx.fillRect(0, 296, width, 3);
+        ctx.fillRect(0, 411, width, 3);
+        writeText(ctx, '⚠  WARNING  ⚠', 640, 336, { size: 26, color: '#ff3b30', align: 'center', track: 4 });
+        writeText(ctx, intro.name, 640, 386,
+          { size: 44, color: intro.color, align: 'center', track: 2, face: '"Arial Black", "DejaVu Sans", system-ui, sans-serif', weight: 900 });
+        writeText(ctx, intro.trait + '  ·  BOSS ' + (intro.index + 1) + ' OF 10', 640, 408,
+          { size: 14, color: colors.muted, align: 'center', track: 2 });
+        ctx.restore();
+      }
+      if (world.bossFlash > 0) {
+        ctx.fillStyle = 'rgba(255,59,48,' + (world.bossFlash * .35) + ')';
+        ctx.fillRect(0, 0, width, height);
+      }
+      if (world.clearFlash > 0) {
+        ctx.fillStyle = 'rgba(255,214,130,' + (world.clearFlash * .55) + ')';
+        ctx.fillRect(0, 0, width, height);
+      }
     }
 
     function drawFrame(frame) {
