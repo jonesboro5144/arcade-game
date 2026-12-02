@@ -25,7 +25,7 @@ const LIGHTKEEPER = Object.create(null);
     { quota: 8, fog: .33, wraithEvery: 2.5, speed: 39, health: 1.32, fleet: 3 },
     { quota: 9, fog: .40, wraithEvery: 2.35, speed: 43, health: 1.42, fleet: 3 }
   ];
-  const points = { ship: 100, wraith: 25, focusedWraith: 50, elite: 75, swift: 40, boss: 500, sunk: 50 };
+  const points = { ship: 100, wraith: 25, focusedWraith: 50, elite: 75, swift: 40, blink: 50, boss: 500, sunk: 50 };
   const colors = {
     ink: '#041016', panel: '#081a22', line: '#31545a', foam: '#80d7ca',
     cream: '#fff3d4', amber: '#ffcd75', coral: '#ff8292', muted: '#a6c5c4'

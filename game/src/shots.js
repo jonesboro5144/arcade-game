@@ -2,7 +2,7 @@
 
 (() => {
   const {
-    lighthouse, harbor, createWorld, stepWorld, bearing, angleDelta, distance, inBeam, step
+    lighthouse, harbor, createWorld, stepWorld, bearing, angleDelta, distance, inBeam, step, summonWraith
   } = LIGHTKEEPER;
   const stages = new Set(['cover', 'title', 'boss', 'end']);
 
@@ -149,14 +149,15 @@
     const phaseRank = world.boss.bossPhase >= 2 ? 20 : 0;
     const eliteRank = 10 * visibleEliteCount(world);
     const swiftRank = world.wraiths.some(wraith => wraith.kind === 'swift' && visibleWraith(wraith)) ? 10 : 0;
+    const blinkRank = world.wraiths.some(wraith => wraith.kind === 'blink' && visibleWraith(wraith)) ? 40 : 0;
     const ships = visibleFleet(world).length;
     if (world.boss.y < 215 || world.boss.age <= 3.45 || world.boss.hp < world.boss.maxHp * .3 ||
       world.wraiths.length < 4 || ships < 3) {
-      return phaseRank + eliteRank + swiftRank + lightningRank + mineRank + rippleRank + salvageRank +
+      return phaseRank + eliteRank + swiftRank + blinkRank + lightningRank + mineRank + rippleRank + salvageRank +
         Math.min(100, world.wraiths.length * 5 + ships * 5);
     }
     const skillMoment = world.burnTime > 0 || world.fleetBoats.length > 0 || world.escorts.length > 0;
-    return phaseRank + eliteRank + swiftRank + lightningRank + mineRank + rippleRank + salvageRank +
+    return phaseRank + eliteRank + swiftRank + blinkRank + lightningRank + mineRank + rippleRank + salvageRank +
       100 + world.wraiths.length * 10 + ships * 10 +
       (skillMoment ? 40 : 0) + world.boss.hp / world.boss.maxHp * 25 - Math.abs(world.boss.y - 265) * .4 +
       Math.max(0, -Math.sin(world.beam.angle)) * 16 + visibleDefenders(world.fleetBoats) * 15 +
@@ -188,6 +189,8 @@
 
   function runAutopilot(seed, stage, stopAt = Infinity) {
     const world = createWorld(seed);
+    // Staged late-game frames: the boss is already beaten in this timeline, so the rings are awake.
+    if (stage === 'cover' || stage === 'boss') world.rippleUnlocked = true;
     let controls = {};
     let chosen = { rank: -1, frame: 0 };
     let bossWithElite = null;
@@ -240,6 +243,12 @@
     const world = result.chosen.frame ? runAutopilot(seed, stage, result.chosen.frame).world : result.world;
     if (stage === 'boss' && world.boss) {
       world.floaters = world.floaters.filter(floater => distance(floater, world.boss) >= 130);
+      // Milestone-wave blinks rarely survive to the best boss frame; show one if none is alive.
+      if (!world.wraiths.some(wraith => wraith.kind === 'blink' && visibleWraith(wraith))) {
+        const x = Math.min(1150, Math.max(90, world.boss.x + 190));
+        const y = Math.min(580, Math.max(200, world.boss.y + 70));
+        summonWraith(world, x, y, 'blink');
+      }
     }
     const mode = stage === 'title' ? 'title' : world.ended ? 'end' : 'play';
     return { world, mode, best: stage === 'title' ? 21092 : stage === 'end' ? 8000 : world.score };

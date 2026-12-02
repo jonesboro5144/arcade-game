@@ -203,6 +203,7 @@
   }
 
   function drawRings(ctx, world) {
+    if (!world.rippleUnlocked) return;
     const { x, y } = lighthouse;
     ctx.save();
     ctx.lineWidth = 2;
@@ -325,16 +326,18 @@
     const swift = wraith.kind === 'swift';
     const boss = wraith.kind === 'boss';
     const elite = wraith.kind === 'elite';
+    const blink = wraith.kind === 'blink';
     const size = wraith.radius;
     const frozen = world.freezeTime > 0;
-    const neon = elite ? '#ffd573' : frozen ? '#d2faff' : closest ? '#ff8490' :
+    const neon = elite ? '#ffd573' : blink ? '#7dffb0' : frozen ? '#d2faff' : closest ? '#ff8490' :
       boss ? '#fb82ad' : swift ? '#e87eb2' : '#bb6b92';
     const facing = bearing(wraith, lighthouse);
     const sway = Math.sin((frozen ? wraith.age : world.time) * 5 + wraith.phase);
     ctx.save();
     ctx.translate(wraith.x, wraith.y);
     const mist = ctx.createRadialGradient(0, 0, 4, 0, 0, size * 2.7);
-    mist.addColorStop(0, elite ? 'rgba(255,197,80,.48)' : frozen ? 'rgba(104,210,250,.50)' :
+    mist.addColorStop(0, elite ? 'rgba(255,197,80,.48)' : blink ? 'rgba(110,255,170,.42)' :
+      frozen ? 'rgba(104,210,250,.50)' :
       closest || boss ? 'rgba(235,73,117,.38)' : 'rgba(181,74,140,.28)');
     mist.addColorStop(1, elite ? 'rgba(255,197,80,0)' : 'rgba(196,63,124,0)');
     oval(ctx, 0, 0, size * 2.7, size * 2.7, mist);
@@ -397,10 +400,16 @@
       polygon(ctx, [[-4, markerY - 2], [4, markerY - 2], [0, markerY + 3]], cyan);
       writeText(ctx, 'WEAK', 0, markerY - 4, { size: 10, color: cyan, align: 'center', stroke: 3 });
     }
+    if (blink) {
+      const markerY = -size - (wraith.weakened ? 46 : 32);
+      const green = '#7dffb0';
+      polygon(ctx, [[-4, markerY - 2], [4, markerY - 2], [0, markerY + 3]], green);
+      writeText(ctx, 'BLINK', 0, markerY - 4, { size: 10, color: green, align: 'center', stroke: 3 });
+    }
     ctx.restore();
   }
 
-  const particleColors = { spark: '#ffcf77', foam: '#9cf7d4', impact: '#ff8090', ember: '#ff8e39', ice: '#b9f5ff' };
+  const particleColors = { spark: '#ffcf77', foam: '#9cf7d4', impact: '#ff8090', ember: '#ff8e39', ice: '#b9f5ff', blink: '#7dffb0' };
 
   function drawEffects(ctx, world) {
     for (const particle of world.particles) {

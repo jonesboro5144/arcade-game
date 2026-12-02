@@ -222,6 +222,8 @@
     writeText(ctx, 'WRAITHS NEAR ×' + threats, 44, 119,
       { size: 18, color: threats ? colors.coral : colors.muted });
     writeText(ctx, 'BURNED ' + world.burned, 44, 137, { size: 13, color: colors.muted });
+    writeText(ctx, world.rippleUnlocked ? '· RIPPLE ON' : '· RIPPLE LOCKED', 130, 137,
+      { size: 13, color: world.rippleUnlocked ? colors.amber : colors.muted });
 
     writeText(ctx, 'GRAZE ' + world.grazes, 1117, 119, { size: 23, align: 'right', color: colors.foam });
     const active = world.comboTime > 0 && world.combo > 1;
@@ -292,7 +294,7 @@
   function drawTitlePoints(ctx) {
     const rewards = [
       ['WRAITH', points.wraith], ['FOCUSED', points.focusedWraith], ['SWIFT', points.swift], ['ELITE', points.elite],
-      ['BOSS', points.boss], ['SHIP', points.ship], ['SUPPLY', '+150']
+      ['BOSS', points.boss], ['SHIP', points.ship], ['SUPPLY', '+150'], ['BLINK', points.blink]
     ];
     rewards.forEach(([label, value], index) => {
       const x = 66 + (index % 4) * 177;
@@ -322,10 +324,10 @@
       66, 500, { size: 12, color: colors.amber });
     writeText(ctx, 'Aim mouse/←→ · Hold LMB/Space for fast burn · Z fleet/X frost/C burn · R restart/P pause/M mute · T mine',
       66, 518, { size: 14, face: 'Arial, sans-serif', color: colors.foam });
-    writeText(ctx, 'Ripple rings slow wraiths near the tower.', 66, 538, { size: 14, color: colors.muted });
+    writeText(ctx, 'Beat the Fog Mother to wake the ripple rings — they slow and drain wraiths.', 66, 538, { size: 14, color: colors.muted });
     writeText(ctx, 'Supply ships grant BURN, FREEZE or escorts.', 66, 558, { size: 14, color: colors.muted });
     writeText(ctx, 'Rescue ships to charge skills · every 10 rescues the tower levels up.', 66, 578, { size: 14, color: colors.muted });
-    writeText(ctx, 'FOG MOTHER AT WAVE 5 · 3 PHASES · ELITES PAY ×3 · COMBO ×8 · SWIFT 40 PTS', 66, 598,
+    writeText(ctx, 'FOG MOTHER AT WAVE 5 · 3 PHASES · ELITES PAY ×3 · COMBO ×8 · SWIFT 40 PTS · BLINK 50 PTS · FROST STOPS BLINK', 66, 598,
       { size: 14, color: colors.muted });
     cutPanel(ctx, 66, 610, 437, 48, 10, colors.amber);
     writeText(ctx, 'ENTER / CLICK TO PLAY', 285, 640, { size: 19, align: 'center', color: '#102127', track: 1 });

@@ -15,13 +15,15 @@
     const boss = kind === 'boss';
     const swift = kind === 'swift';
     const elite = kind === 'elite';
+    const blink = kind === 'blink';
     const hp = (boss ? 350 : swift ? 38 : elite ? 132 : 66) * world.difficulty.health;
-    const speed = world.difficulty.speed * (boss ? .45 : swift ? 1.65 : elite ? .8 : 1);
+    const speed = world.difficulty.speed * (boss ? .45 : swift ? 1.65 : elite ? .8 : blink ? 1.35 : 1);
     const wraith = {
       x, y, kind, hp, maxHp: hp, speed,
-      radius: boss ? 45 : swift ? 14 : elite ? 24 : 20, phase: world.random() * turn,
-      spawn: 3.4, lit: false, weakened: false, flash: 0, age: 0, grazeCd: 0
+      radius: boss ? 45 : swift ? 14 : elite ? 24 : blink ? 18 : 20, phase: world.random() * turn,
+      spawn: 3.4, lit: false, weakened: false, flash: 0, age: 0, grazeCd: 0, blinkCd: 0
     };
+    if (blink) wraith.blinkCd = 2 + world.random() * 1.5;
     if (boss) Object.assign(wraith, { bossPhase: 1, spawnEvery: 4.7 });
     world.wraiths.push(wraith);
     return wraith;
@@ -95,7 +97,7 @@
       wraith.grazeCd = remaining > 1e-9 ? remaining : 0;
     }
     const radius = weakenRadius(world);
-    wraith.weakened = distance(wraith, lighthouse) < radius;
+    wraith.weakened = world.rippleUnlocked && distance(wraith, lighthouse) < radius;
     wraith.lit = inBeam(world.beam, wraith);
     if (wraith.lit) {
       wraith.flash = .12;
@@ -116,6 +118,7 @@
       awardGraze(world, wraith);
     }
 
+    if (wraith.weakened) wraith.hp -= 4 * dt;
     if (wraith.hp <= 0) return 'burn';
     if (frozen) return null;
     if (!wraith.lit) {
@@ -123,7 +126,19 @@
       const speed = wraith.speed * (wraith.weakened ? .7 : 1);
       wraith.x += Math.cos(heading) * speed * dt;
       wraith.y += Math.sin(heading) * speed * dt;
-      wraith.weakened = distance(wraith, lighthouse) < radius;
+      wraith.weakened = world.rippleUnlocked && distance(wraith, lighthouse) < radius;
+    }
+
+    if (wraith.kind === 'blink') {
+      wraith.blinkCd -= dt;
+      if (wraith.blinkCd <= 0) {
+        scatterParticles(world, wraith, 8, 'blink', wraith.radius);
+        const jump = bearing(wraith, lighthouse) + (world.random() - .5) * .9;
+        wraith.x = clamp(wraith.x + Math.cos(jump) * 110, 40, 1240);
+        wraith.y = clamp(wraith.y + Math.sin(jump) * 110, 150, 680);
+        scatterParticles(world, wraith, 8, 'blink', wraith.radius);
+        wraith.blinkCd = 3.5;
+      }
     }
 
     if (wraith.kind === 'boss') {

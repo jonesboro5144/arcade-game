@@ -43,7 +43,7 @@
       lightning: 0, lightningCd: 6, bolt: null,
       beam: createBeam(), ships: [], wraiths: [], particles: [], embers: [], floaters: [], events: [],
       score: 0, lives: 3, saved: 0, rescued: 0, burned: 0, sunk: 0, grazes: 0, bestCombo: 0, combo: 0,
-      towerLevel: 1, drops: [], rescueBoat: null, durability: 100,
+      towerLevel: 1, rippleUnlocked: false, drops: [], rescueBoat: null, durability: 100,
       upPoints: 0, upgrades: { power: 0, range: 0, rate: 0 },
       comboTime: 0, shield: 0, shake: 0, hitStop: 0, ended: false,
       fleetClock: .28, threatClock: 2.1, lane: 0, threatLane: 0, boss: null,
@@ -87,12 +87,14 @@
 
   function sendWraiths(world) {
     const lane = fogBanks[world.threatLane % fogBanks.length];
-    const swift = world.wave >= 3 && world.threatLane % 3 === 2;
+    const milestone = world.wave % 5 === 0;
+    const blink = milestone && world.threatLane % 3 === 2;
+    const swift = !blink && world.wave >= 3 && world.threatLane % 3 === 2;
     world.threatLane++;
     const elite = world.wave >= 3 && world.threatLane % 4 === 0;
     const x = lane.x + (world.random() - .5) * 46;
     const y = lane.y + (world.random() - .5) * 40;
-    summonWraith(world, x, y, elite ? 'elite' : swift ? 'swift' : 'wraith');
+    summonWraith(world, x, y, elite ? 'elite' : blink ? 'blink' : swift ? 'swift' : 'wraith');
     if (world.wave >= 4 && world.threatLane % 2 === 1) {
       summonWraith(world, x + (x > lighthouse.x ? -54 : 54), y + 38);
     }
@@ -160,10 +162,16 @@
       world.burned++;
       if (world.fxRandom() < .25) world.drops.push({ x: wraith.x, y: wraith.y, kind: 'salvage', life: 30 });
       const value = wraith.kind === 'boss' ? points.boss : wraith.kind === 'elite' ? points.elite :
+        wraith.kind === 'blink' ? points.blink :
         wraith.kind === 'swift' ? points.swift : world.beam.focused ? points.focusedWraith : points.wraith;
       dropEmbers(world, wraith, value);
       scatterParticles(world, wraith, wraith.kind === 'boss' ? 70 : 26, 'spark', wraith.radius * .95);
       if (wraith.kind === 'boss') world.shake = Math.max(world.shake, .6);
+      if (wraith.kind === 'boss' && !world.rippleUnlocked) {
+        world.rippleUnlocked = true;
+        world.events.push('ripple');
+        announce(world, 'RIPPLE RINGS', 'The rings wake — wraiths near the tower slow and drain', 'wave', 3);
+      }
       world.events.push('burn');
       return;
     }
@@ -285,5 +293,5 @@
     return world.wraiths.filter(wraith => distance(wraith, lighthouse) < 275).length;
   }
 
-  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats, announce, awardPoints, floatPoints, buyUpgrade });
+  Object.assign(LIGHTKEEPER, { createWorld, stepWorld, nearbyThreats, announce, awardPoints, floatPoints, buyUpgrade, sendWraiths });
 })();
