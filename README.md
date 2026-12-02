@@ -17,6 +17,12 @@ node serve.ts
 
 Controls: mouse or ← → to aim the beam, hold left mouse / Space to focus, P to pause, M to mute, R to restart, Enter to start. Guide ships home for points — a ship rescued after a long drift in the dark pays double. Burn wraiths, chain rescues into a combo up to ×8, and don't let a wraith reach the tower: you have 3 lanterns.
 
+## V2 features
+
+- Supply ships run the same reef gauntlet as the regular fleet. A special delivery adds 150 bonus points and grants extra beam damage, freezes the wraiths, or deploys patrol gunboats.
+- Every rescue earns a skill charge, up to three. Spend one on **Z Defense Fleet** to send four gunboats down the beam, **X Frost Nova** to freeze all wraiths, or **C Burn Aura** to add beam damage for eight seconds. Each skill has its own cooldown.
+- The HUD tracks charges, cooldowns, and active effects. The game-over screen counts skills used.
+
 ## How it is built
 
 - `game/index.html` — thin shell, canvas + scripts, no network, no assets: every wave, rock, ship and wraith is drawn on canvas, all sound is synthesized WebAudio.
@@ -25,6 +31,10 @@ Controls: mouse or ← → to aim the beam, hold left mouse / Space to focus, P 
 - `game/src/audio.js` — synthesized sound effects
 - `game/src/beam.js` — beam physics: angle, focus, heat, illumination
 - `game/src/entities.js` — ships, wraiths, the Fog Mother, embers, particles
+- `game/src/reefs.js` — reef collision and drawing
+- `game/src/powerups.js` — supply ships, delivery effects, and ship markings
+- `game/src/skills.js` — skill activation and frost nova
+- `game/src/escorts.js` — patrol gunboats and defense fleet movement, damage, and drawing
 - `game/src/world.js` — wave generation, difficulty ramp, rescue quota, weather
 - `game/src/render.js` — drawing: night sea, fog, lighthouse, beam, sprites, screens
 - `game/src/hud.js` — HUD, floating score texts, banners
